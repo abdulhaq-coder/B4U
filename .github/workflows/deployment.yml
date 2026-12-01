@@ -199,7 +199,11 @@ jobs:
             docker compose -f "$COMPOSE_FILE" up -d --remove-orphans
 
             echo "==> Pushing Prisma schema..."
-            docker compose -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate
+            if [ "$BRANCH" = "main" ]; then
+              docker compose -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate
+            else
+              docker compose -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate --accept-data-loss
+            fi
 
             echo "==> Running idempotent seed..."
             docker compose -f "$COMPOSE_FILE" exec -T api node dist/prisma/seed.js
