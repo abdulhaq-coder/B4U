@@ -92,6 +92,8 @@ model User {
 
   failedLoginCount Int       @default(0)
   lockedUntil      DateTime?
+  twoFactorEnabled Boolean   @default(false)
+  twoFactorSecret  String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -185,7 +187,7 @@ model MediaAsset {
 model Brand {
   id          String      @id @default(uuid())
   ownerId     String      @unique
-  owner       User        @relation(fields: [ownerId], references: [id])
+  owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name        String
   bio         String?
   logoId      String?     @unique
@@ -221,7 +223,7 @@ model Branch {
   submittedAt      DateTime?
   reviewedAt       DateTime?
   reviewedById     String?
-  reviewedBy       User?        @relation("BranchReviewer", fields: [reviewedById], references: [id])
+  reviewedBy       User?        @relation("BranchReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   approvedAt       DateTime?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
@@ -267,7 +269,7 @@ model BranchStatusHistory {
   fromStatus BranchStatus?
   toStatus   BranchStatus
   byUserId   String?
-  byUser     User?         @relation("BranchHistoryActor", fields: [byUserId], references: [id])
+  byUser     User?         @relation("BranchHistoryActor", fields: [byUserId], references: [id], onDelete: SetNull)
   reason     String?
   createdAt  DateTime      @default(now())
 

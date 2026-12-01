@@ -28,12 +28,14 @@ import { RequestOtpDto } from './dto/request-otp.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SetPasswordDto } from './dto/set-password.dto';
 import { SocialLoginDto } from './dto/social-login.dto';
+import { Disable2faDto, Enable2faDto, Verify2faLoginDto } from './dto/two-factor.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { AuthUser } from './interfaces/jwt-payload.interface';
 import { PasswordFlowService } from './password-flow.service';
 import { RefreshCookieService } from './refresh-cookie.service';
 import { SocialAuthService } from './social/social-auth.service';
 import { SessionMeta } from './token.service';
+import { TwoFactorService } from './two-factor.service';
 
 const meta = (req: Request): SessionMeta => ({
   ip: req.ip,
@@ -50,6 +52,7 @@ export class AuthController {
     private readonly passwordFlow: PasswordFlowService,
     private readonly social: SocialAuthService,
     private readonly cookies: RefreshCookieService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   // ---------- Register / login ----------
@@ -86,9 +89,55 @@ export class AuthController {
   @Throttle(limit(10))
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Login with email, password, and role' })
+  @ApiOperation({ summary: 'Login with email, password, and role (returns 2FA challenge if enabled)' })
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.deliver(req, res, await this.auth.login(dto, meta(req)));
+    const result = await this.auth.login(dto, meta(req));
+    if ('refreshToken' in result) {
+      return this.deliver(req, res, result);
+    }
+    return result;
+  }
+
+  // ---------- Two-Factor Authentication (Admin 2FA) ----------
+
+  @ApiBearerAuth()
+  @Roles(Role.ADMIN)
+  @Post('2fa/setup')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Generate TOTP secret and otpauth QR URI for Admin 2FA setup' })
+  setup2fa(@CurrentUser() user: AuthUser) {
+    return this.twoFactor.setup(user.id);
+  }
+
+  @ApiBearerAuth()
+  @Roles(Role.ADMIN)
+  @Post('2fa/enable')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify first 6-digit TOTP code and enable Admin 2FA' })
+  enable2fa(@CurrentUser() user: AuthUser, @Body() dto: Enable2faDto) {
+    return this.twoFactor.enable(user.id, dto.code);
+  }
+
+  @Public()
+  @Throttle(limit(10))
+  @Post('2fa/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Complete login with 2FA challengeToken and 6-digit TOTP code' })
+  async verify2fa(
+    @Body() dto: Verify2faLoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.deliver(req, res, await this.twoFactor.verifyLogin(dto.challengeToken, dto.code, meta(req)));
+  }
+
+  @ApiBearerAuth()
+  @Roles(Role.ADMIN)
+  @Post('2fa/disable')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Disable Admin 2FA (requires password + 6-digit TOTP code)' })
+  disable2fa(@CurrentUser() user: AuthUser, @Body() dto: Disable2faDto) {
+    return this.twoFactor.disable(user.id, dto.password, dto.code);
   }
 
   // ---------- Social ----------

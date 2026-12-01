@@ -1,0 +1,30 @@
+services:
+  api:
+    image: ghcr.io/abdulhaq-coder/b4u:dev
+    # build: .
+    container_name: b4u_api_dev
+    restart: unless-stopped
+    mem_limit: 300m
+    env_file:
+      - .env
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=256"
+    ports:
+      - "127.0.0.1:3001:3000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - b4u-net
+
+networks:
+  b4u-net:
+    external: true

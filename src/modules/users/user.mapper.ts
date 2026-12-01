@@ -32,5 +32,6 @@ export function toPublicUser(u: UserWithOptionalAvatar) {
     cityId: u.cityId,
     profileCompleted: !!u.profileCompletedAt,
     hasPassword: !!u.passwordHash,
+    twoFactorEnabled: u.twoFactorEnabled,
   };
 }

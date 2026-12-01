@@ -3,18 +3,28 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
+  HttpException,
   HttpStatus,
   Patch,
+  Req,
+  Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
+import type { Request, Response } from 'express';
+import { AllowIncompleteProfile } from '../../common/decorators/allow-incomplete-profile.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ageInYears, parseIsoDate } from '../../common/utils/date.util';
 import { toE164 } from '../../common/utils/phone.util';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
+import { PasswordService } from '../auth/password.service';
+import { RefreshCookieService } from '../auth/refresh-cookie.service';
 import { LocationsService } from '../locations/locations.service';
 import { MediaService } from '../media/media.service';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { EditProfileDto } from './dto/edit-profile.dto';
 import { nextStepFor, toPublicUser } from './user.mapper';
 import { UsersService } from './users.service';
@@ -27,6 +37,8 @@ export class UsersController {
     private readonly users: UsersService,
     private readonly locations: LocationsService,
     private readonly media: MediaService,
+    private readonly passwords: PasswordService,
+    private readonly cookies: RefreshCookieService,
   ) {}
 
   @Get('profile')
@@ -75,7 +87,7 @@ export class UsersController {
 
     if (dto.avatarId !== undefined) {
       if (dto.avatarId === null) {
-        updateData.avatarId = null;
+        await this.media.removeAvatar(user.id);
       } else {
         await this.media.setAvatar(user.id, dto.avatarId);
       }
@@ -89,12 +101,55 @@ export class UsersController {
     };
   }
 
+  @AllowIncompleteProfile()
   @Delete('me')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete account and all associated personal data (App Store & Play Store required)' })
   @ApiResponse({ status: 200, description: 'Account permanently deleted' })
-  async deleteAccount(@CurrentUser() authUser: AuthUser) {
-    await this.users.deleteAccount(authUser.id);
+  async deleteAccount(
+    @CurrentUser() authUser: AuthUser,
+    @Body() dto: DeleteAccountDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    if (authUser.role === Role.ADMIN) {
+      throw new ForbiddenException({
+        code: 'ADMIN_DELETE_FORBIDDEN',
+        message: 'Admin accounts cannot be self-deleted',
+      });
+    }
+
+    const user = await this.users.findById(authUser.id);
+    if (!user) throw new BadRequestException('User not found');
+
+    if (user.lockedUntil && user.lockedUntil > new Date()) {
+      throw new HttpException(
+        'Too many failed attempts. Please try again later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (user.passwordHash) {
+      if (!dto?.password) {
+        throw new BadRequestException({
+          code: 'PASSWORD_REQUIRED',
+          message: 'Current password is required to delete your account',
+        });
+      }
+      const ok = await this.passwords.verify(user.passwordHash, dto.password);
+      if (!ok) {
+        await this.users.registerFailedLogin(user.id);
+        throw new BadRequestException({
+          code: 'WRONG_PASSWORD',
+          message: 'Current password is incorrect',
+        });
+      }
+    }
+
+    const { mediaKeys } = await this.users.deleteAccount(user.id);
+    await this.media.deleteKeys(mediaKeys);
+    if (this.cookies.isWeb(req)) this.cookies.clear(res);
+
     return { message: 'Account permanently deleted' };
   }
 }

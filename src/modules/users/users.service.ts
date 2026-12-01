@@ -82,9 +82,26 @@ export class UsersService {
     });
   }
 
-  deleteAccount(id: string): Promise<User> {
-    return this.prisma.user.delete({
-      where: { id },
+  async deleteAccount(id: string): Promise<{ mediaKeys: string[] }> {
+    return this.prisma.$transaction(async (tx) => {
+      const assets = await tx.mediaAsset.findMany({
+        where: { ownerId: id },
+        select: { key: true },
+      });
+
+      // Detach user avatar first so MediaAsset deletion has no pointer
+      await tx.user.update({ where: { id }, data: { avatarId: null } });
+
+      // Delete Brand (if owner) first so Branch -> BranchImage rows are removed before MediaAsset
+      await tx.brand.deleteMany({ where: { ownerId: id } });
+
+      // Delete remaining media assets, sessions, social links, and user
+      await tx.mediaAsset.deleteMany({ where: { ownerId: id } });
+      await tx.session.deleteMany({ where: { userId: id } });
+      await tx.socialAccount.deleteMany({ where: { userId: id } });
+      await tx.user.delete({ where: { id } });
+
+      return { mediaKeys: assets.map((a) => a.key) };
     });
   }
 
@@ -102,7 +119,7 @@ export class UsersService {
     role: Role;
     provider: SocialProvider;
     providerUserId: string;
-  }): Promise<User> {
+  }): Promise<UserWithAvatar> {
     return this.prisma.user.create({
       data: {
         email: input.email,
@@ -116,6 +133,7 @@ export class UsersService {
           create: { provider: input.provider, providerUserId: input.providerUserId, email: input.email },
         },
       },
+      include: WITH_AVATAR,
     });
   }
 
@@ -125,9 +143,9 @@ export class UsersService {
    * aur pending signup wala password hata dete hain (kisi ne pehle se us email se signup kiya ho to uska password nahi chalega).
    */
   linkSocial(
-    user: User,
+    user: UserWithAvatar,
     input: { provider: SocialProvider; providerUserId: string; email: string; fullName: string; role: Role },
-  ): Promise<User> {
+  ): Promise<UserWithAvatar> {
     return this.prisma.$transaction(async (tx) => {
       await tx.socialAccount.create({
         data: { userId: user.id, provider: input.provider, providerUserId: input.providerUserId, email: input.email },
@@ -147,7 +165,29 @@ export class UsersService {
           failedLoginCount: 0,
           lockedUntil: null,
         },
+        include: WITH_AVATAR,
       });
+    });
+  }
+
+  saveTwoFactorSecret(id: string, encryptedSecret: string): Promise<User> {
+    return this.prisma.user.update({
+      where: { id },
+      data: { twoFactorSecret: encryptedSecret, twoFactorEnabled: false },
+    });
+  }
+
+  setTwoFactorEnabled(id: string, enabled: boolean): Promise<User> {
+    return this.prisma.user.update({
+      where: { id },
+      data: { twoFactorEnabled: enabled },
+    });
+  }
+
+  clearTwoFactor(id: string): Promise<User> {
+    return this.prisma.user.update({
+      where: { id },
+      data: { twoFactorEnabled: false, twoFactorSecret: null },
     });
   }
 

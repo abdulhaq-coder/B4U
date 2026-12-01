@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Equals, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { Role } from '@prisma/client';
 import { CLIENT_ROLES } from '../../../common/constants/roles';
 
@@ -14,9 +14,13 @@ export class SocialLoginDto {
   @IsIn(CLIENT_ROLES)
   role!: Role;
 
-  @ApiProperty({ example: true })
-  @Equals(true, { message: 'You must accept the Terms and Privacy Policy' })
-  acceptTerms!: boolean;
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Required only for new accounts; returning users may omit it',
+  })
+  @IsOptional()
+  @IsBoolean()
+  acceptTerms?: boolean;
 
   /** Optional: client ka random nonce (provider token ke nonce se match hota hai). */
   @ApiPropertyOptional({ description: 'Optional nonce for replay protection' })

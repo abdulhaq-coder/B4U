@@ -23,6 +23,7 @@ import { AuthTokens, AuthUser } from './interfaces/jwt-payload.interface';
 import { OtpService } from './otp.service';
 import { PasswordService } from './password.service';
 import { SessionMeta, TokenService } from './token.service';
+import { TwoFactorService } from './two-factor.service';
 
 const MIN_AGE: Partial<Record<Role, number>> = { CUSTOMER: 13, OWNER: 18 };
 const DEFAULT_MIN_AGE = 18;
@@ -38,6 +39,7 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly locations: LocationsService,
     private readonly media: MediaService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   // ---------- Register + email verification ----------
@@ -126,6 +128,15 @@ export class AuthService {
 
     if (user.failedLoginCount > 0 || user.lockedUntil) {
       await this.users.resetLoginFailures(user.id);
+    }
+
+    if (user.twoFactorEnabled && user.twoFactorSecret) {
+      const challengeToken = await this.twoFactor.createChallenge(user.id);
+      return {
+        requiresTwoFactor: true as const,
+        challengeToken,
+        message: 'Two-factor authentication code required',
+      };
     }
 
     const tokens = await this.tokens.issueSession(user, meta);

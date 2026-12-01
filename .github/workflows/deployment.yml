@@ -1,0 +1,229 @@
+name: Build & Deploy Beauty4U API
+
+on:
+  push:
+    branches:
+      - dev
+      - staging
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  ci-build-image:
+    name: CI Build & Push GHCR Image
+    runs-on: ubuntu-latest
+    outputs:
+      env_tag: ${{ steps.env.outputs.env_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: TypeScript & NestJS build gate
+        run: npm run build
+
+      - name: Map branch to environment tag
+        id: env
+        run: |
+          case "${{ github.ref_name }}" in
+            main)
+              echo "env_tag=prod" >> "$GITHUB_OUTPUT"
+              ;;
+            staging)
+              echo "env_tag=staging" >> "$GITHUB_OUTPUT"
+              ;;
+            dev)
+              echo "env_tag=dev" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unsupported branch: ${{ github.ref_name }}" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/abdulhaq-coder/b4u:${{ steps.env.outputs.env_tag }}
+            ghcr.io/abdulhaq-coder/b4u:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to AWS EC2 (${{ github.ref_name }})
+    needs: ci-build-image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Map branch to target environment
+        id: target
+        run: |
+          case "${{ github.ref_name }}" in
+            main)
+              echo "env_name=prod" >> "$GITHUB_OUTPUT"
+              echo "app_dir=/home/ubuntu/app-prod/B4U" >> "$GITHUB_OUTPUT"
+              echo "compose_file=docker-compose.prod.yml" >> "$GITHUB_OUTPUT"
+              echo "port=3000" >> "$GITHUB_OUTPUT"
+              ;;
+            staging)
+              echo "env_name=staging" >> "$GITHUB_OUTPUT"
+              echo "app_dir=/home/ubuntu/app-staging/B4U" >> "$GITHUB_OUTPUT"
+              echo "compose_file=docker-compose.staging.yml" >> "$GITHUB_OUTPUT"
+              echo "port=3002" >> "$GITHUB_OUTPUT"
+              ;;
+            dev)
+              echo "env_name=dev" >> "$GITHUB_OUTPUT"
+              echo "app_dir=/home/ubuntu/app-dev/B4U" >> "$GITHUB_OUTPUT"
+              echo "compose_file=docker-compose.dev.yml" >> "$GITHUB_OUTPUT"
+              echo "port=3001" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unsupported branch: ${{ github.ref_name }}" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Check EC2 deployment secrets
+        id: secrets_check
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -z "$EC2_HOST" ] || [ -z "$EC2_SSH_KEY" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "=================================================================="
+            echo " EC2 deployment skipped cleanly — awaiting initial AWS setup."
+            echo " Docker image ghcr.io/abdulhaq-coder/b4u:${{ steps.target.outputs.env_name }} is built & ready!"
+            echo ""
+            echo " To enable automatic EC2 deployment, add these GitHub Repo Secrets:"
+            echo "   1. EC2_HOST    -> Your EC2 Elastic IP (e.g. 13.48.x.x)"
+            echo "   2. EC2_SSH_KEY -> Full contents of your .pem private key"
+            echo "=================================================================="
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy container to EC2 via SSH
+        if: steps.secrets_check.outputs.ready == 'true'
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          APP_DIR: ${{ steps.target.outputs.app_dir }}
+          COMPOSE_FILE: ${{ steps.target.outputs.compose_file }}
+          PORT: ${{ steps.target.outputs.port }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+          # 1. Authenticate EC2 Docker daemon to GHCR securely via stdin (token never in args/logs)
+          printf '%s' "$GH_TOKEN" | ssh -i ~/.ssh/deploy_key "ubuntu@${EC2_HOST}" \
+            "docker login ghcr.io -u '${GH_ACTOR}' --password-stdin"
+
+          # 2. Sync compose file, pull prebuilt GHCR image, restart, push schema, seed, verify health
+          B64_AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)"
+          echo "::add-mask::${B64_AUTH}"
+
+          {
+            printf 'B64_AUTH=%q\n' "$B64_AUTH"
+            cat <<'REMOTE_EOF'
+            set -euo pipefail
+            APP_DIR="$1"
+            COMPOSE_FILE="$2"
+            PORT="$3"
+            BRANCH="$4"
+            GH_REPO="$5"
+
+            mkdir -p "$APP_DIR"
+            cd "$APP_DIR"
+
+            if [ ! -d .git ]; then
+              git init
+              git remote add origin "https://github.com/${GH_REPO}.git"
+            fi
+
+            git -c "http.extraheader=AUTHORIZATION: basic ${B64_AUTH}" fetch --depth 1 origin "$BRANCH"
+            git checkout -B "$BRANCH" FETCH_HEAD
+            git reset --hard FETCH_HEAD
+
+            if [ ! -f .env ]; then
+              echo "ERROR: ${APP_DIR}/.env is missing! Run deploy/ec2-setup.sh on EC2 first." >&2
+              exit 1
+            fi
+
+            docker network inspect b4u-net >/dev/null 2>&1 || docker network create b4u-net
+
+            echo "==> Pulling prebuilt image via ${COMPOSE_FILE}..."
+            docker compose -f "$COMPOSE_FILE" pull
+
+            echo "==> Starting updated container..."
+            docker compose -f "$COMPOSE_FILE" up -d --remove-orphans
+
+            echo "==> Pushing Prisma schema..."
+            docker compose -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate
+
+            echo "==> Running idempotent seed..."
+            docker compose -f "$COMPOSE_FILE" exec -T api node dist/prisma/seed.js
+
+            echo "==> Pruning unused Docker images to save EBS space..."
+            docker image prune -f
+
+            echo "==> Verifying http://127.0.0.1:${PORT}/api/v1/health ..."
+            HEALTH_OK=0
+            for attempt in $(seq 1 15); do
+              if RESPONSE="$(curl -fsS "http://127.0.0.1:${PORT}/api/v1/health" 2>/dev/null)"; then
+                echo "Health check passed on attempt ${attempt}: ${RESPONSE}"
+                HEALTH_OK=1
+                break
+              fi
+              echo "Waiting for API health (${attempt}/15)..."
+              sleep 2
+            done
+
+            if [ "$HEALTH_OK" -ne 1 ]; then
+              echo "ERROR: Health check failed after 15 attempts! Recent container logs:" >&2
+              docker compose -f "$COMPOSE_FILE" logs --tail=60 api >&2 || true
+              exit 1
+            fi
+          REMOTE_EOF
+          } | ssh -o BatchMode=yes -i ~/.ssh/deploy_key "ubuntu@${EC2_HOST}" bash -s -- \
+            "$APP_DIR" "$COMPOSE_FILE" "$PORT" "$BRANCH" "$GH_REPO"

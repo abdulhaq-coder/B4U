@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { LocationsModule } from '../locations/locations.module';
@@ -16,9 +16,17 @@ import { GoogleVerifier } from './social/google.verifier';
 import { SocialAuthService } from './social/social-auth.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { TokenService } from './token.service';
+import { TwoFactorService } from './two-factor.service';
 
 @Module({
-  imports: [UsersModule, MailModule, LocationsModule, MediaModule, PassportModule, JwtModule.register({})],
+  imports: [
+    forwardRef(() => UsersModule),
+    MailModule,
+    LocationsModule,
+    MediaModule,
+    PassportModule,
+    JwtModule.register({}),
+  ],
   controllers: [AuthController],
   providers: [
     AuthService,
@@ -26,12 +34,13 @@ import { TokenService } from './token.service';
     TokenService,
     PasswordService,
     PasswordFlowService,
+    TwoFactorService,
     SocialAuthService,
     GoogleVerifier,
     AppleVerifier,
     RefreshCookieService,
     JwtStrategy,
   ],
-  exports: [AuthService, TokenService, PasswordService],
+  exports: [AuthService, TokenService, PasswordService, RefreshCookieService],
 })
 export class AuthModule {}

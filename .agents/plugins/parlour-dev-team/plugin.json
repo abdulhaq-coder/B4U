@@ -1,0 +1,12 @@
+{
+  "name": "parlour-dev-team",
+  "displayName": "Parlour Backend Dev Team (Coder, Tester, Deployer)",
+  "version": "1.0.0",
+  "description": "Strict 3-agent engineering workflow for Beauty4U backend: Coder writes code only, Tester runs QA & maintains Postman collections on demand, Deployer handles initial live setup, git pushes, and CI/CD pipeline auto-recovery on demand.",
+  "suggestedPrompts": [
+    "Coder: implement the next feature module",
+    "Tester: run full E2E QA and update the Postman collection",
+    "Deployer: deploy live and verify CI/CD pipeline health"
+  ]
+}
+

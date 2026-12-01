@@ -1,10 +1,11 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import {
   BadRequestException,
   ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MediaAsset, MediaPurpose, Prisma, Role } from '@prisma/client';
@@ -34,6 +35,7 @@ const OWNER_PURPOSES: MediaPurpose[] = [
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
   private readonly s3: S3Client;
   private readonly bucket: string;
 
@@ -143,6 +145,32 @@ export class MediaService {
         await this.release(tx, [current.avatarId]);
       }
     });
+  }
+
+  async removeAvatar(userId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.user.findUnique({ where: { id: userId }, select: { avatarId: true } });
+      await tx.user.update({ where: { id: userId }, data: { avatarId: null } });
+      if (current?.avatarId) {
+        await this.release(tx, [current.avatarId]);
+      }
+    });
+  }
+
+  /** Best-effort S3 object deletion (used when deleting accounts or cleaning up unused media). */
+  async deleteKeys(keys: string[]): Promise<void> {
+    if (!keys.length) return;
+    try {
+      await this.s3.send(
+        new DeleteObjectsCommand({
+          Bucket: this.bucket,
+          Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+        }),
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Best-effort S3 cleanup failed for ${keys.length} object(s): ${msg}`);
+    }
   }
 
   /** Image ko asli check karke WebP me convert karta hai (EXIF/GPS wagera hat jata hai). */

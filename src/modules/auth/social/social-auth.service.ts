@@ -62,6 +62,15 @@ export class SocialAuthService {
       throw wrongApp();
     }
 
+    // Naye ya unverified account ke liye Terms accept karna lazmi hai; returning users ke liye nahi
+    const isNewSignup = !existing || existing.status === UserStatus.PENDING_VERIFICATION;
+    if (isNewSignup && dto.acceptTerms !== true) {
+      throw new BadRequestException({
+        code: 'TERMS_REQUIRED',
+        message: 'You must accept the Terms and Privacy Policy',
+      });
+    }
+
     const base = {
       provider: profile.provider,
       providerUserId: profile.providerUserId,
