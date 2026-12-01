@@ -9,7 +9,9 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { UserStatus } from '@prisma/client';
+import { createHash, randomUUID } from 'crypto';
 import { Env } from '../../config/env.validation';
+import { RedisService } from '../../redis/redis.service';
 import { UsersService } from '../users/users.service';
 import { buildAuthResponse } from './auth-response.util';
 import { PasswordService } from './password.service';
@@ -24,6 +26,7 @@ import {
 
 interface TwoFactorChallengePayload {
   sub: string;
+  jti: string;
   type: '2fa_challenge';
 }
 
@@ -32,23 +35,30 @@ const CHALLENGE_TTL_SECONDS = 5 * 60;
 @Injectable()
 export class TwoFactorService {
   private readonly encryptionKey: string;
-  private readonly jwtSecret: string;
+  private readonly challengeSecret: string;
+  private readonly usedChallenges = new Map<string, number>();
 
   constructor(
     private readonly users: UsersService,
     private readonly tokens: TokenService,
     private readonly passwords: PasswordService,
     private readonly jwt: JwtService,
+    private readonly redis: RedisService,
     config: ConfigService<Env, true>,
   ) {
     this.encryptionKey = config.get('OTP_SECRET', { infer: true });
-    this.jwtSecret = config.get('JWT_ACCESS_SECRET', { infer: true });
+    const jwtSecret = config.get('JWT_ACCESS_SECRET', { infer: true });
+    this.challengeSecret = createHash('sha256').update(`2fa-challenge:${jwtSecret}`).digest('hex');
   }
 
   createChallenge(userId: string): Promise<string> {
-    const payload: TwoFactorChallengePayload = { sub: userId, type: '2fa_challenge' };
+    const payload: TwoFactorChallengePayload = {
+      sub: userId,
+      jti: randomUUID(),
+      type: '2fa_challenge',
+    };
     return this.jwt.signAsync(payload, {
-      secret: this.jwtSecret,
+      secret: this.challengeSecret,
       expiresIn: CHALLENGE_TTL_SECONDS,
     });
   }
@@ -105,14 +115,18 @@ export class TwoFactorService {
     let payload: TwoFactorChallengePayload;
     try {
       payload = await this.jwt.verifyAsync<TwoFactorChallengePayload>(challengeToken, {
-        secret: this.jwtSecret,
+        secret: this.challengeSecret,
         algorithms: ['HS256'],
       });
     } catch {
       throw new UnauthorizedException('Invalid or expired 2FA challenge');
     }
 
-    if (payload.type !== '2fa_challenge' || !payload.sub) {
+    if (payload.type !== '2fa_challenge' || !payload.sub || !payload.jti) {
+      throw new UnauthorizedException('Invalid or expired 2FA challenge');
+    }
+
+    if (await this.isChallengeUsed(payload.jti)) {
       throw new UnauthorizedException('Invalid or expired 2FA challenge');
     }
 
@@ -135,6 +149,10 @@ export class TwoFactorService {
         code: 'INVALID_2FA_CODE',
         message: 'Invalid verification code',
       });
+    }
+
+    if (!(await this.consumeChallenge(payload.jti))) {
+      throw new UnauthorizedException('Invalid or expired 2FA challenge');
     }
 
     if (user.failedLoginCount > 0 || user.lockedUntil) {
@@ -178,6 +196,42 @@ export class TwoFactorService {
     }
 
     return { message: 'Two-factor authentication disabled', twoFactorEnabled: false };
+  }
+
+  private async isChallengeUsed(jti: string): Promise<boolean> {
+    if (this.redis.isReady()) {
+      try {
+        return (await this.redis.getClient().exists(`2fa:used:${jti}`)) === 1;
+      } catch {
+        // Fallback to local memory
+      }
+    }
+    this.pruneUsedChallenges();
+    return this.usedChallenges.has(jti);
+  }
+
+  private async consumeChallenge(jti: string): Promise<boolean> {
+    if (this.redis.isReady()) {
+      try {
+        const res = await this.redis
+          .getClient()
+          .set(`2fa:used:${jti}`, '1', 'EX', CHALLENGE_TTL_SECONDS, 'NX');
+        return res === 'OK';
+      } catch {
+        // Fallback to local memory
+      }
+    }
+    this.pruneUsedChallenges();
+    if (this.usedChallenges.has(jti)) return false;
+    this.usedChallenges.set(jti, Date.now() + CHALLENGE_TTL_SECONDS * 1000);
+    return true;
+  }
+
+  private pruneUsedChallenges(): void {
+    const now = Date.now();
+    for (const [key, expiresAt] of this.usedChallenges) {
+      if (expiresAt <= now) this.usedChallenges.delete(key);
+    }
   }
 }
 

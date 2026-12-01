@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsEnum,
   IsLatitude,
@@ -81,6 +82,7 @@ export class Step1OnboardingDto {
   @IsArray()
   @ArrayMinSize(1, { message: 'At least 1 branch photo is required' })
   @ArrayMaxSize(3, { message: 'Maximum 3 branch photos allowed' })
+  @ArrayUnique({ message: 'Duplicate image IDs are not allowed' })
   @IsUUID('4', { each: true })
   imageIds!: string[];
 }

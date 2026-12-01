@@ -1,17 +1,28 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import { UserStatus } from '@prisma/client';
+import { Role, UserStatus } from '@prisma/client';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Env } from '../../../config/env.validation';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { RedisService } from '../../../redis/redis.service';
 import { AuthUser, JwtPayload } from '../interfaces/jwt-payload.interface';
+
+interface CachedSession {
+  userId: string;
+  role: Role;
+  status: UserStatus;
+  expiresAt: string;
+}
+
+const SESSION_CACHE_TTL_SECONDS = 30;
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(
     config: ConfigService<Env, true>,
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -24,6 +35,35 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload): Promise<AuthUser> {
     if (!payload.sub || !payload.sid) {
       throw new UnauthorizedException('Invalid access token');
+    }
+
+    // Always bypass Redis cache for ADMIN accounts
+    let cached: CachedSession | null = null;
+    if (payload.role !== Role.ADMIN && this.redis.isReady()) {
+      try {
+        const raw = await this.redis.getClient().get(`sess:${payload.sid}`);
+        if (raw) cached = JSON.parse(raw) as CachedSession;
+      } catch {
+        cached = null;
+      }
+    }
+
+    if (cached) {
+      if (
+        cached.userId !== payload.sub ||
+        cached.status !== UserStatus.ACTIVE ||
+        cached.role !== payload.role ||
+        new Date(cached.expiresAt) < new Date()
+      ) {
+        throw new UnauthorizedException('Session expired or revoked');
+      }
+
+      return {
+        id: payload.sub,
+        role: payload.role,
+        sessionId: payload.sid,
+        onboarded: payload.pc === true,
+      };
     }
 
     const session = await this.prisma.session.findUnique({
@@ -45,6 +85,22 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       session.user.role !== payload.role
     ) {
       throw new UnauthorizedException('Session expired or revoked');
+    }
+
+    if (session.user.role !== Role.ADMIN && this.redis.isReady()) {
+      const remainingSeconds = Math.floor((session.expiresAt.getTime() - Date.now()) / 1000);
+      const ttl = Math.min(SESSION_CACHE_TTL_SECONDS, Math.max(1, remainingSeconds));
+      const cacheValue: CachedSession = {
+        userId: session.userId,
+        role: session.user.role,
+        status: session.user.status,
+        expiresAt: session.expiresAt.toISOString(),
+      };
+      try {
+        await this.redis.getClient().set(`sess:${payload.sid}`, JSON.stringify(cacheValue), 'EX', ttl);
+      } catch {
+        // Best-effort cache write
+      }
     }
 
     return {

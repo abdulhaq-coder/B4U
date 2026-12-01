@@ -5,6 +5,7 @@ import { User } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
 import { Env } from '../../config/env.validation';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RedisService } from '../../redis/redis.service';
 import { AuthTokens, JwtPayload, RefreshPayload } from './interfaces/jwt-payload.interface';
 import { isOnboarded } from '../users/user.mapper';
 
@@ -25,6 +26,7 @@ export class TokenService {
   constructor(
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     config: ConfigService<Env, true>,
   ) {
     this.accessSecret = config.get('JWT_ACCESS_SECRET', { infer: true });
@@ -105,20 +107,40 @@ export class TokenService {
       where: { id: sessionId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.evictSessionCache([sessionId]);
   }
 
   async revokeAll(userId: string): Promise<void> {
+    const active = await this.prisma.session.findMany({
+      where: { userId, revokedAt: null },
+      select: { id: true },
+    });
     await this.prisma.session.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.evictSessionCache(active.map((s) => s.id));
   }
 
   async revokeOtherSessions(userId: string, keepSessionId: string): Promise<void> {
+    const others = await this.prisma.session.findMany({
+      where: { userId, id: { not: keepSessionId }, revokedAt: null },
+      select: { id: true },
+    });
     await this.prisma.session.updateMany({
       where: { userId, id: { not: keepSessionId }, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.evictSessionCache(others.map((s) => s.id));
+  }
+
+  private async evictSessionCache(sessionIds: string[]): Promise<void> {
+    if (!sessionIds.length || !this.redis.isReady()) return;
+    try {
+      await this.redis.getClient().del(...sessionIds.map((id) => `sess:${id}`));
+    } catch {
+      // Best-effort cache eviction
+    }
   }
 
   private signAccess(user: TokenUser, sid: string): Promise<string> {

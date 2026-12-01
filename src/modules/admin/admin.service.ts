@@ -80,6 +80,11 @@ export class AdminService {
     if (branch.status === BranchStatus.APPROVED) {
       throw new BadRequestException('Branch is already approved');
     }
+    if (branch.status !== BranchStatus.PENDING_APPROVAL) {
+      throw new BadRequestException(
+        `Only branches pending approval can be approved (current status: ${branch.status})`,
+      );
+    }
 
     const now = new Date();
 
@@ -122,6 +127,11 @@ export class AdminService {
     const branch = await this.prisma.branch.findUnique({ where: { id: branchId } });
 
     if (!branch) throw new NotFoundException('Branch not found');
+    if (branch.status !== BranchStatus.PENDING_APPROVAL) {
+      throw new BadRequestException(
+        `Only branches pending approval can be rejected (current status: ${branch.status})`,
+      );
+    }
 
     const now = new Date();
 
@@ -132,6 +142,7 @@ export class AdminService {
           status: BranchStatus.REJECTED,
           reviewedAt: now,
           reviewedById: adminId,
+          approvedAt: null,
           rejectionReason: reason,
         },
       });

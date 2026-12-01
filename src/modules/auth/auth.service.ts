@@ -75,7 +75,13 @@ export class AuthService {
   async resendOtp(email: string) {
     const user = await this.users.findByEmail(email);
     if (user?.status === UserStatus.PENDING_VERIFICATION) {
-      await this.sendVerificationCode(email);
+      try {
+        await this.sendVerificationCode(email);
+      } catch (e) {
+        // Hide cooldown error to prevent account enumeration
+        const cooldown = e instanceof HttpException && e.getStatus() === HttpStatus.TOO_MANY_REQUESTS;
+        if (!cooldown) throw e;
+      }
     }
     return { message: 'If a pending registration exists, a new code has been sent.' };
   }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Gender, Role, SocialProvider, User, UserStatus } from '@prisma/client';
 import { CURRENT_TERMS_VERSION } from '../../common/constants/legal';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RedisService } from '../../redis/redis.service';
 
 export const MAX_FAILED_LOGINS = 5;
 export const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -25,7 +26,10 @@ interface ProfileData {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+  ) {}
 
   findByEmail(email: string): Promise<UserWithAvatar | null> {
     return this.prisma.user.findUnique({ where: { email }, include: WITH_AVATAR });
@@ -83,11 +87,17 @@ export class UsersService {
   }
 
   async deleteAccount(id: string): Promise<{ mediaKeys: string[] }> {
-    return this.prisma.$transaction(async (tx) => {
-      const assets = await tx.mediaAsset.findMany({
-        where: { ownerId: id },
-        select: { key: true },
-      });
+    const result = await this.prisma.$transaction(async (tx) => {
+      const [assets, sessions] = await Promise.all([
+        tx.mediaAsset.findMany({
+          where: { ownerId: id },
+          select: { key: true },
+        }),
+        tx.session.findMany({
+          where: { userId: id },
+          select: { id: true },
+        }),
+      ]);
 
       // Detach user avatar first so MediaAsset deletion has no pointer
       await tx.user.update({ where: { id }, data: { avatarId: null } });
@@ -101,8 +111,21 @@ export class UsersService {
       await tx.socialAccount.deleteMany({ where: { userId: id } });
       await tx.user.delete({ where: { id } });
 
-      return { mediaKeys: assets.map((a) => a.key) };
+      return {
+        mediaKeys: assets.map((a) => a.key),
+        sessionIds: sessions.map((s) => s.id),
+      };
     });
+
+    if (result.sessionIds.length && this.redis.isReady()) {
+      try {
+        await this.redis.getClient().del(...result.sessionIds.map((sid) => `sess:${sid}`));
+      } catch {
+        // Best-effort cache eviction
+      }
+    }
+
+    return { mediaKeys: result.mediaKeys };
   }
 
   async findBySocial(provider: SocialProvider, providerUserId: string): Promise<UserWithAvatar | null> {

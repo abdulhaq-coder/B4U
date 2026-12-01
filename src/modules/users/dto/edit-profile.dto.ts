@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUUID, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { Gender } from '@prisma/client';
 
 export class EditProfileDto {
@@ -39,6 +39,8 @@ export class EditProfileDto {
 
   @ApiPropertyOptional({ example: 'UUID', nullable: true })
   @IsOptional()
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsUUID()
   avatarId?: string | null;
 }
 

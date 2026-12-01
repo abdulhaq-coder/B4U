@@ -1,4 +1,4 @@
-import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Logger, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -10,6 +10,7 @@ import { RedisService } from '../../redis/redis.service';
 @ApiTags('Health')
 @Controller('health')
 export class HealthController {
+  private readonly logger = new Logger(HealthController.name);
   private readonly isProd: boolean;
 
   constructor(
@@ -32,6 +33,7 @@ export class HealthController {
       dbOk = true;
     } catch (error) {
       dbError = error instanceof Error ? error.message : 'Database ping failed';
+      this.logger.error(`Database health check failed: ${dbError}`);
     }
 
     const redisOk = await this.redis.ping();
@@ -41,7 +43,7 @@ export class HealthController {
       status: healthy ? 'ok' : 'degraded',
       database: dbOk ? 'connected' : 'disconnected',
       redis: redisOk ? 'connected' : 'disconnected',
-      ...(dbError ? { error: dbError } : {}),
+      ...(!this.isProd && dbError ? { error: dbError } : {}),
       uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     });

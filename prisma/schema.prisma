@@ -132,6 +132,7 @@ model City {
   branches    Branch[]
 
   @@unique([countryCode, name])
+  @@index([countryCode, isActive, name])
   @@map("cities")
 }
 
@@ -161,6 +162,7 @@ model Session {
   createdAt        DateTime  @default(now())
 
   @@index([userId])
+  @@index([userId, revokedAt])
   @@map("sessions")
 }
 
@@ -258,7 +260,7 @@ model BranchHours {
   opensAtMin  Int // raat 12 se minutes (10:00 = 600)
   closesAtMin Int // din band ho to is din ki koi row nahi
 
-  @@index([branchId, day])
+  @@unique([branchId, day])
   @@map("branch_hours")
 }
 

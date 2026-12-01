@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsEnum,
   IsLatitude,
@@ -63,6 +64,7 @@ export class CreateBranchDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(3)
+  @ArrayUnique({ message: 'Duplicate image IDs are not allowed' })
   @IsUUID('4', { each: true })
   imageIds!: string[];
 }

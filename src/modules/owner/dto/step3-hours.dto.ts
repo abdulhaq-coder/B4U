@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsEnum,
@@ -36,6 +37,7 @@ export class Step3HoursDto {
   })
   @IsArray()
   @ArrayMinSize(1, { message: 'At least one operating day must be configured' })
+  @ArrayMaxSize(7, { message: 'Maximum 7 operating days allowed' })
   @ValidateNested({ each: true })
   @Type(() => DayHourDto)
   hours!: DayHourDto[];

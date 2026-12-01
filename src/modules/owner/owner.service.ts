@@ -35,6 +35,7 @@ export class OwnerService {
         logo: { select: { id: true, key: true } },
         branches: {
           orderBy: { createdAt: 'asc' },
+          take: 1,
           include: {
             images: {
               orderBy: { sortOrder: 'asc' },
@@ -116,8 +117,29 @@ export class OwnerService {
     if (!phone) throw new BadRequestException('Invalid branch phone number');
 
     return this.prisma.$transaction(async (tx) => {
-      // 1. Create or update Brand
+      // 1. Check existing Brand & First Branch lock before overwriting
       let brand = await tx.brand.findUnique({ where: { ownerId } });
+      const existingBranch = brand
+        ? await tx.branch.findFirst({
+            where: { brandId: brand.id },
+            orderBy: { createdAt: 'asc' },
+            include: { images: { select: { mediaId: true } } },
+          })
+        : null;
+
+      if (
+        existingBranch &&
+        existingBranch.status !== BranchStatus.DRAFT &&
+        existingBranch.status !== BranchStatus.REJECTED
+      ) {
+        throw new ConflictException({
+          code: 'BRANCH_LOCKED',
+          message: 'Cannot overwrite onboarding details while branch is pending, approved, or suspended',
+        });
+      }
+
+      const oldLogoId = brand?.logoId ?? null;
+      const oldImageIds = existingBranch ? existingBranch.images.map((img) => img.mediaId) : [];
 
       if (brand) {
         brand = await tx.brand.update({
@@ -139,7 +161,7 @@ export class OwnerService {
         });
       }
 
-      // Claim brand logo if supplied
+      // Claim brand logo if supplied and release previous logo if replaced
       if (dto.brandLogoId) {
         await this.media.claim(tx, {
           ids: [dto.brandLogoId],
@@ -147,14 +169,12 @@ export class OwnerService {
           purpose: MediaPurpose.BRAND_LOGO,
           usedBy: `BRAND:${brand.id}`,
         });
+        if (oldLogoId && oldLogoId !== dto.brandLogoId) {
+          await this.media.release(tx, [oldLogoId]);
+        }
       }
 
-      // 2. Find or create First Branch
-      let branch = await tx.branch.findFirst({
-        where: { brandId: brand.id },
-        orderBy: { createdAt: 'asc' },
-      });
-
+      // 2. Update or create First Branch
       const branchData = {
         name: dto.branchName || null,
         phone,
@@ -166,19 +186,17 @@ export class OwnerService {
         step1CompletedAt: new Date(),
       };
 
-      if (branch) {
-        branch = await tx.branch.update({
-          where: { id: branch.id },
-          data: branchData,
-        });
-      } else {
-        branch = await tx.branch.create({
-          data: {
-            brandId: brand.id,
-            ...branchData,
-          },
-        });
-      }
+      const branch = existingBranch
+        ? await tx.branch.update({
+            where: { id: existingBranch.id },
+            data: branchData,
+          })
+        : await tx.branch.create({
+            data: {
+              brandId: brand.id,
+              ...branchData,
+            },
+          });
 
       // 3. Claim and link Branch Images (0 = cover)
       await this.media.claim(tx, {
@@ -188,16 +206,20 @@ export class OwnerService {
         usedBy: `BRANCH:${branch.id}`,
       });
 
-      // Clear existing images and insert newly ordered ones
+      // Clear existing images, batch insert newly ordered ones, and release removed media
       await tx.branchImage.deleteMany({ where: { branchId: branch.id } });
-      for (let i = 0; i < dto.imageIds.length; i++) {
-        await tx.branchImage.create({
-          data: {
-            branchId: branch.id,
-            mediaId: dto.imageIds[i],
-            sortOrder: i,
-          },
-        });
+      await tx.branchImage.createMany({
+        data: dto.imageIds.map((mediaId, sortOrder) => ({
+          branchId: branch.id,
+          mediaId,
+          sortOrder,
+        })),
+      });
+
+      const nextImageIds = new Set(dto.imageIds);
+      const removedMediaIds = oldImageIds.filter((id) => !nextImageIds.has(id));
+      if (removedMediaIds.length > 0) {
+        await this.media.release(tx, removedMediaIds);
       }
 
       return {
@@ -213,6 +235,14 @@ export class OwnerService {
   async saveStep3Hours(ownerId: string, branchId: string, dto: Step3HoursDto) {
     const branch = await this.assertBranchOwner(ownerId, branchId);
 
+    const days = dto.hours.map((h) => h.day);
+    if (new Set(days).size !== days.length) {
+      throw new BadRequestException({
+        code: 'DUPLICATE_WEEKDAY',
+        message: 'Duplicate weekday entries are not allowed',
+      });
+    }
+
     // Validate opensAtMin < closesAtMin
     for (const h of dto.hours) {
       if (h.opensAtMin >= h.closesAtMin) {
@@ -223,16 +253,14 @@ export class OwnerService {
     await this.prisma.$transaction(async (tx) => {
       await tx.branchHours.deleteMany({ where: { branchId: branch.id } });
 
-      for (const h of dto.hours) {
-        await tx.branchHours.create({
-          data: {
-            branchId: branch.id,
-            day: h.day,
-            opensAtMin: h.opensAtMin,
-            closesAtMin: h.closesAtMin,
-          },
-        });
-      }
+      await tx.branchHours.createMany({
+        data: dto.hours.map((h) => ({
+          branchId: branch.id,
+          day: h.day,
+          opensAtMin: h.opensAtMin,
+          closesAtMin: h.closesAtMin,
+        })),
+      });
 
       await tx.branch.update({
         where: { id: branch.id },
@@ -250,6 +278,13 @@ export class OwnerService {
   /** Submit branch for admin approval (or auto-approve if brand is trusted) */
   async submitForApproval(ownerId: string, branchId: string) {
     const branch = await this.assertBranchOwner(ownerId, branchId);
+
+    if (branch.status !== BranchStatus.DRAFT && branch.status !== BranchStatus.REJECTED) {
+      throw new ConflictException({
+        code: 'INVALID_BRANCH_STATUS',
+        message: `Cannot submit branch with status ${branch.status}`,
+      });
+    }
 
     if (!branch.step1CompletedAt) {
       throw new BadRequestException('Please complete Step 1 (Brand & Location) before submitting');
@@ -307,11 +342,11 @@ export class OwnerService {
   async createBranch(ownerId: string, dto: CreateBranchDto) {
     const brand = await this.prisma.brand.findUnique({
       where: { ownerId },
-      include: { branches: true },
+      include: { _count: { select: { branches: true } } },
     });
     if (!brand) throw new NotFoundException('Brand not found. Complete onboarding first.');
 
-    if (brand.branches.length >= brand.branchLimit) {
+    if (brand._count.branches >= brand.branchLimit) {
       throw new ConflictException(
         `Branch limit of ${brand.branchLimit} reached. Contact support to increase your branch limit.`,
       );
@@ -345,15 +380,13 @@ export class OwnerService {
         usedBy: `BRANCH:${branch.id}`,
       });
 
-      for (let i = 0; i < dto.imageIds.length; i++) {
-        await tx.branchImage.create({
-          data: {
-            branchId: branch.id,
-            mediaId: dto.imageIds[i],
-            sortOrder: i,
-          },
-        });
-      }
+      await tx.branchImage.createMany({
+        data: dto.imageIds.map((mediaId, sortOrder) => ({
+          branchId: branch.id,
+          mediaId,
+          sortOrder,
+        })),
+      });
 
       return {
         message: 'Branch created successfully. Configure operating hours next.',
@@ -401,10 +434,8 @@ export class OwnerService {
 
   /** View branch details */
   async getBranch(ownerId: string, branchId: string) {
-    const branch = await this.assertBranchOwner(ownerId, branchId);
-
     const full = await this.prisma.branch.findUnique({
-      where: { id: branch.id },
+      where: { id: branchId },
       include: {
         brand: true,
         city: true,
@@ -418,6 +449,9 @@ export class OwnerService {
     });
 
     if (!full) throw new NotFoundException('Branch not found');
+    if (full.brand.ownerId !== ownerId) {
+      throw new ForbiddenException('You do not have access to this branch');
+    }
 
     return {
       id: full.id,
