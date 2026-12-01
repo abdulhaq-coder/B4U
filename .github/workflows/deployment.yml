@@ -33,16 +33,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: |
-          set -o pipefail
-          {
-            echo "Node: $(node -v), npm: $(npm -v)"
-            npm ci --no-audit --no-fund
-          } 2>&1 | tee /tmp/npm-ci.log || {
-            ERR_MSG="$(head -n 25 /tmp/npm-ci.log | tr '\n' ' | ' | cut -c1-900)"
-            echo "::error title=npm ci failed::${ERR_MSG}"
-            exit 1
-          }
+        run: npm ci --no-audit --no-fund
 
       - name: Generate Prisma client
         run: npx prisma generate
