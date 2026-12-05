@@ -8,10 +8,15 @@ import {
 import {
   BranchStatus,
   MediaPurpose,
-  Prisma,
+  Weekday,
 } from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
 import { toE164 } from '../../common/utils/phone.util';
+import {
+  formatMinutesToTime,
+  isValidIanaTimezone,
+  parseTimeToMinutes,
+} from '../../common/utils/time.util';
 import { LocationsService } from '../locations/locations.service';
 import { MediaService } from '../media/media.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -41,7 +46,7 @@ export class OwnerService {
               orderBy: { sortOrder: 'asc' },
               include: { media: { select: { id: true, key: true } } },
             },
-            hours: true,
+            hours: { orderBy: { day: 'asc' } },
           },
         },
       },
@@ -90,6 +95,7 @@ export class OwnerService {
             addressLine: firstBranch.addressLine,
             cityId: firstBranch.cityId,
             type: firstBranch.type,
+            timezone: firstBranch.timezone,
             status: firstBranch.status,
             rejectionReason: firstBranch.rejectionReason,
             step1CompletedAt: firstBranch.step1CompletedAt,
@@ -100,7 +106,7 @@ export class OwnerService {
               url: mediaUrl(img.media.key),
               sortOrder: img.sortOrder,
             })),
-            hours: firstBranch.hours,
+            hours: this.formatBranchHours(firstBranch.hours),
           }
         : null,
       currentStep,
@@ -111,10 +117,25 @@ export class OwnerService {
   /** Step 1: Save Brand and First Branch with 1 to 3 images */
   async saveStep1(ownerId: string, dto: Step1OnboardingDto) {
     const city = await this.locations.findCity(dto.cityId);
-    if (!city || !city.isActive) throw new BadRequestException('Invalid city selected');
+    if (!city) {
+      throw new BadRequestException({
+        code: 'CITY_NOT_FOUND',
+        message: 'City not found. Please fetch a valid cityId from GET /api/v1/locations/cities',
+      });
+    }
+    if (!city.isActive) {
+      throw new BadRequestException({
+        code: 'CITY_INACTIVE',
+        message: 'Selected city is currently inactive',
+      });
+    }
 
-    const phone = toE164(dto.phone, city.countryCode);
+    const phone = toE164(dto.phone, city.countryCode.trim().toUpperCase());
     if (!phone) throw new BadRequestException('Invalid branch phone number');
+
+    if (dto.timezone !== undefined) {
+      this.assertValidTimezone(dto.timezone);
+    }
 
     return this.prisma.$transaction(async (tx) => {
       // 1. Check existing Brand & First Branch lock before overwriting
@@ -183,6 +204,7 @@ export class OwnerService {
         latitude: dto.latitude,
         longitude: dto.longitude,
         type: dto.type,
+        ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
         step1CompletedAt: new Date(),
       };
 
@@ -226,6 +248,7 @@ export class OwnerService {
         message: 'Step 1 saved successfully',
         brandId: brand.id,
         branchId: branch.id,
+        timezone: branch.timezone,
         nextStep: 'STEP_3_HOURS',
       };
     });
@@ -235,6 +258,10 @@ export class OwnerService {
   async saveStep3Hours(ownerId: string, branchId: string, dto: Step3HoursDto) {
     const branch = await this.assertBranchOwner(ownerId, branchId);
 
+    if (dto.timezone !== undefined) {
+      this.assertValidTimezone(dto.timezone);
+    }
+
     const days = dto.hours.map((h) => h.day);
     if (new Set(days).size !== days.length) {
       throw new BadRequestException({
@@ -243,18 +270,33 @@ export class OwnerService {
       });
     }
 
-    // Validate opensAtMin < closesAtMin
-    for (const h of dto.hours) {
-      if (h.opensAtMin >= h.closesAtMin) {
-        throw new BadRequestException(`Closing time must be after opening time on ${h.day}`);
+    const parsedHours = dto.hours.map((h) => {
+      const opensAtMin = parseTimeToMinutes(h.opensAt, false);
+      const closesAtMin = parseTimeToMinutes(h.closesAt, true);
+      if (opensAtMin === null || closesAtMin === null) {
+        throw new BadRequestException({
+          code: 'INVALID_TIME_FORMAT',
+          message: `Invalid operating time format on ${h.day}. Use 24-hour HH:mm format (opensAt 00:00 to 23:59, closesAt 00:01 to 24:00)`,
+        });
       }
-    }
+      if (closesAtMin <= opensAtMin) {
+        throw new BadRequestException({
+          code: 'INVALID_OPERATING_HOURS',
+          message: `closesAt (${h.closesAt}) must be later than opensAt (${h.opensAt}) on ${h.day}`,
+        });
+      }
+      return {
+        day: h.day,
+        opensAtMin,
+        closesAtMin,
+      };
+    });
 
-    await this.prisma.$transaction(async (tx) => {
+    const updatedBranch = await this.prisma.$transaction(async (tx) => {
       await tx.branchHours.deleteMany({ where: { branchId: branch.id } });
 
       await tx.branchHours.createMany({
-        data: dto.hours.map((h) => ({
+        data: parsedHours.map((h) => ({
           branchId: branch.id,
           day: h.day,
           opensAtMin: h.opensAtMin,
@@ -262,16 +304,31 @@ export class OwnerService {
         })),
       });
 
-      await tx.branch.update({
+      return tx.branch.update({
         where: { id: branch.id },
-        data: { step3CompletedAt: new Date() },
+        data: {
+          step3CompletedAt: new Date(),
+          ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
+        },
+        select: {
+          timezone: true,
+          status: true,
+          step1CompletedAt: true,
+        },
       });
     });
+
+    const canSubmit =
+      Boolean(updatedBranch.step1CompletedAt) &&
+      (updatedBranch.status === BranchStatus.DRAFT ||
+        updatedBranch.status === BranchStatus.REJECTED);
 
     return {
       message: 'Operating hours saved successfully',
       branchId: branch.id,
-      canSubmit: true,
+      timezone: updatedBranch.timezone,
+      hours: this.formatBranchHours(parsedHours),
+      canSubmit,
     };
   }
 
@@ -353,10 +410,25 @@ export class OwnerService {
     }
 
     const city = await this.locations.findCity(dto.cityId);
-    if (!city || !city.isActive) throw new BadRequestException('Invalid city selected');
+    if (!city) {
+      throw new BadRequestException({
+        code: 'CITY_NOT_FOUND',
+        message: 'City not found. Please fetch a valid cityId from GET /api/v1/locations/cities',
+      });
+    }
+    if (!city.isActive) {
+      throw new BadRequestException({
+        code: 'CITY_INACTIVE',
+        message: 'Selected city is currently inactive',
+      });
+    }
 
-    const phone = toE164(dto.phone, city.countryCode);
+    const phone = toE164(dto.phone, city.countryCode.trim().toUpperCase());
     if (!phone) throw new BadRequestException('Invalid branch phone number');
+
+    if (dto.timezone !== undefined) {
+      this.assertValidTimezone(dto.timezone);
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const branch = await tx.branch.create({
@@ -369,6 +441,7 @@ export class OwnerService {
           latitude: dto.latitude,
           longitude: dto.longitude,
           type: dto.type,
+          ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
           step1CompletedAt: new Date(),
         },
       });
@@ -391,6 +464,7 @@ export class OwnerService {
       return {
         message: 'Branch created successfully. Configure operating hours next.',
         branchId: branch.id,
+        timezone: branch.timezone,
       };
     });
   }
@@ -408,6 +482,7 @@ export class OwnerService {
               where: { sortOrder: 0 },
               include: { media: { select: { key: true } } },
             },
+            hours: { orderBy: { day: 'asc' } },
           },
         },
       },
@@ -425,9 +500,11 @@ export class OwnerService {
       city: b.city.name,
       province: b.city.province,
       type: b.type,
+      timezone: b.timezone,
       status: b.status,
       rejectionReason: b.rejectionReason,
       coverImageUrl: b.images[0]?.media ? mediaUrl(b.images[0].media.key) : null,
+      hours: this.formatBranchHours(b.hours),
       createdAt: b.createdAt,
     }));
   }
@@ -466,6 +543,7 @@ export class OwnerService {
       addressLine: full.addressLine,
       city: full.city.name,
       type: full.type,
+      timezone: full.timezone,
       status: full.status,
       rejectionReason: full.rejectionReason,
       images: full.images.map((img) => ({
@@ -473,7 +551,7 @@ export class OwnerService {
         url: mediaUrl(img.media.key),
         sortOrder: img.sortOrder,
       })),
-      hours: full.hours,
+      hours: this.formatBranchHours(full.hours),
       history: full.history,
     };
   }
@@ -490,6 +568,25 @@ export class OwnerService {
       throw new ForbiddenException('You do not have access to this branch');
     }
     return branch;
+  }
+
+  private assertValidTimezone(timezone: string) {
+    if (!isValidIanaTimezone(timezone)) {
+      throw new BadRequestException({
+        code: 'INVALID_TIMEZONE',
+        message: 'Invalid IANA timezone (e.g. Asia/Karachi, Europe/London, America/New_York)',
+      });
+    }
+  }
+
+  private formatBranchHours(
+    hours: Array<{ day: Weekday; opensAtMin: number; closesAtMin: number }>,
+  ) {
+    return hours.map((h) => ({
+      day: h.day,
+      opensAt: formatMinutesToTime(h.opensAtMin),
+      closesAt: formatMinutesToTime(h.closesAtMin),
+    }));
   }
 }
 

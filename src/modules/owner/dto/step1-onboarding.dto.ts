@@ -75,6 +75,17 @@ export class Step1OnboardingDto {
   @IsEnum(SalonType)
   type!: SalonType;
 
+  @ApiPropertyOptional({
+    example: 'Asia/Karachi',
+    description:
+      'Optional IANA timezone (defaults to Asia/Karachi; e.g. Asia/Karachi, Asia/Dubai, Europe/London, America/New_York)',
+  })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
+
   @ApiProperty({
     example: ['uuid1', 'uuid2'],
     description: '1 to 3 MediaAsset IDs (first image is cover)',

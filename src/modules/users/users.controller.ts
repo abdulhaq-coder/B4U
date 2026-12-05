@@ -69,11 +69,26 @@ export class UsersController {
       updateData.dateOfBirth = dob;
     }
 
-    const country = dto.countryCode || user.countryCode || 'PK';
+    const country = (dto.countryCode || user.countryCode || 'PK').trim().toUpperCase();
     if (dto.cityId) {
       const city = await this.locations.findCity(dto.cityId);
-      if (!city || !city.isActive || city.countryCode !== country) {
-        throw new BadRequestException('Selected city is invalid for this country');
+      if (!city) {
+        throw new BadRequestException({
+          code: 'CITY_NOT_FOUND',
+          message: 'City not found. Please fetch a valid cityId from GET /api/v1/locations/cities',
+        });
+      }
+      if (!city.isActive) {
+        throw new BadRequestException({
+          code: 'CITY_INACTIVE',
+          message: 'Selected city is currently inactive',
+        });
+      }
+      if (city.countryCode.trim().toUpperCase() !== country) {
+        throw new BadRequestException({
+          code: 'CITY_COUNTRY_MISMATCH',
+          message: `Selected city belongs to ${city.countryCode.trim()}, not ${country}`,
+        });
       }
       updateData.cityId = city.id;
       updateData.countryCode = country;

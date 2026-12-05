@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { BranchStatus } from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
+import { formatMinutesToTime } from '../../common/utils/time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -58,13 +59,18 @@ export class AdminService {
         city: b.city.name,
         province: b.city.province,
         type: b.type,
+        timezone: b.timezone,
         submittedAt: b.submittedAt,
         images: b.images.map((img) => ({
           id: img.media.id,
           url: mediaUrl(img.media.key),
           sortOrder: img.sortOrder,
         })),
-        hours: b.hours,
+        hours: b.hours.map((h) => ({
+          day: h.day,
+          opensAt: formatMinutesToTime(h.opensAtMin),
+          closesAt: formatMinutesToTime(h.closesAtMin),
+        })),
       })),
     };
   }

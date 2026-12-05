@@ -165,8 +165,23 @@ export class AuthService {
     if (age < minAge) throw new BadRequestException(`You must be at least ${minAge} years old`);
 
     const city = await this.locations.findCity(dto.cityId);
-    if (!city || !city.isActive || city.countryCode !== dto.countryCode) {
-      throw new BadRequestException('Selected city is not valid for this country');
+    if (!city) {
+      throw new BadRequestException({
+        code: 'CITY_NOT_FOUND',
+        message: 'City not found. Please fetch a valid cityId from GET /api/v1/locations/cities',
+      });
+    }
+    if (!city.isActive) {
+      throw new BadRequestException({
+        code: 'CITY_INACTIVE',
+        message: 'Selected city is currently inactive',
+      });
+    }
+    if (city.countryCode.trim().toUpperCase() !== dto.countryCode.trim().toUpperCase()) {
+      throw new BadRequestException({
+        code: 'CITY_COUNTRY_MISMATCH',
+        message: `Selected city belongs to ${city.countryCode.trim()}, not ${dto.countryCode}`,
+      });
     }
 
     const phone = toE164(dto.phone, dto.countryCode);

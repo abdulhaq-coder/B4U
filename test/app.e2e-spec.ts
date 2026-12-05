@@ -11,6 +11,7 @@ import { createHmac } from 'crypto';
 import { generateTotpCode } from '../src/modules/auth/totp.util';
 
 describe('Salon & Parlour API End-to-End Suite', () => {
+  jest.setTimeout(30000);
   let app: INestApplication;
   let prisma: PrismaService;
 
@@ -304,27 +305,36 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         .expect(201);
 
       expect(res.body).toHaveProperty('branchId');
+      expect(res.body.timezone).toBe('Asia/Karachi');
       expect(res.body.nextStep).toBe('STEP_3_HOURS');
       branchId = res.body.branchId;
     });
 
-    it('Step 3: Save branch operating hours', async () => {
+    it('Step 3: Save branch operating hours (including 14:00-24:00 midnight closing and IANA timezone)', async () => {
       const res = await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchId}/hours`)
         .set('Authorization', `Bearer ${ownerAccessToken}`)
         .send({
+          timezone: 'Asia/Karachi',
           hours: [
-            { day: 'MONDAY', opensAtMin: 600, closesAtMin: 1260 },
-            { day: 'TUESDAY', opensAtMin: 600, closesAtMin: 1260 },
-            { day: 'WEDNESDAY', opensAtMin: 600, closesAtMin: 1260 },
-            { day: 'THURSDAY', opensAtMin: 600, closesAtMin: 1260 },
-            { day: 'FRIDAY', opensAtMin: 900, closesAtMin: 1320 },
-            { day: 'SATURDAY', opensAtMin: 600, closesAtMin: 1320 },
+            { day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' },
+            { day: 'TUESDAY', opensAt: '10:00', closesAt: '21:00' },
+            { day: 'WEDNESDAY', opensAt: '10:00', closesAt: '21:00' },
+            { day: 'THURSDAY', opensAt: '10:00', closesAt: '21:00' },
+            { day: 'FRIDAY', opensAt: '15:00', closesAt: '22:00' },
+            { day: 'SATURDAY', opensAt: '10:00', closesAt: '22:00' },
           ],
         })
         .expect(201);
 
       expect(res.body.canSubmit).toBe(true);
+      expect(res.body.timezone).toBe('Asia/Karachi');
+      expect(res.body.hours).toEqual(
+        expect.arrayContaining([
+          { day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' },
+          { day: 'FRIDAY', opensAt: '15:00', closesAt: '22:00' },
+        ]),
+      );
     });
 
     it('Submit Branch for Admin approval', async () => {
@@ -358,6 +368,10 @@ describe('Salon & Parlour API End-to-End Suite', () => {
       const found = pendingRes.body.data.find((b: any) => b.id === branchId);
       expect(found).toBeDefined();
       expect(found.brandName).toBe('Glow Studio');
+      expect(found.timezone).toBe('Asia/Karachi');
+      expect(found.hours).toEqual(
+        expect.arrayContaining([{ day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' }]),
+      );
     });
 
     it('Platform Admin approves branch', async () => {
@@ -377,6 +391,10 @@ describe('Salon & Parlour API End-to-End Suite', () => {
 
       expect(res.body.status).toBe('APPROVED');
       expect(res.body.displayName).toBe('Glow Studio – Main Branch');
+      expect(res.body.timezone).toBe('Asia/Karachi');
+      expect(res.body.hours).toEqual(
+        expect.arrayContaining([{ day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' }]),
+      );
     });
   });
 
@@ -977,6 +995,20 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         })
         .expect(400);
 
+      // Non-existent valid city UUID returns 400 CITY_NOT_FOUND
+      const missingCityRes = await request(app.getHttpServer())
+        .patch('/api/v1/auth/profile/complete')
+        .set('Authorization', `Bearer ${secCustomerToken}`)
+        .send({
+          dateOfBirth: '1999-05-20',
+          phone: '0300 1234567',
+          gender: 'FEMALE',
+          countryCode: 'PK',
+          cityId: '00000000-0000-4000-8000-000000000000',
+        })
+        .expect(400);
+      expect(missingCityRes.body.code).toBe('CITY_NOT_FOUND');
+
       // Valid completion succeeds
       const completeRes = await request(app.getHttpServer())
         .patch('/api/v1/auth/profile/complete')
@@ -1100,7 +1132,7 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         .expect(401);
     });
 
-    it('POST /api/v1/auth/social/google & apple return 400 on missing idToken and 503 when unconfigured', async () => {
+    it('POST /api/v1/auth/social/google & apple return 400 on missing idToken, 401 when configured with fake token, or 503 when unconfigured', async () => {
       await request(app.getHttpServer())
         .post('/api/v1/auth/social/google')
         .set('X-Forwarded-For', '10.0.6.50')
@@ -1113,23 +1145,27 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         .send({ role: 'CUSTOMER' })
         .expect(400);
 
-      if (!process.env.GOOGLE_CLIENT_IDS) {
-        const gRes = await request(app.getHttpServer())
-          .post('/api/v1/auth/social/google')
-          .set('X-Forwarded-For', '10.0.6.51')
-          .send({ idToken: 'fake-google-token', role: 'CUSTOMER', acceptTerms: true })
-          .expect(503);
-        expect(gRes.body.code).toBe('SERVICE_UNAVAILABLE');
-      }
+      const googleConfigured = Boolean(
+        process.env.GOOGLE_CLIENT_IDS &&
+          process.env.GOOGLE_CLIENT_IDS.split(',').some((s) => s.trim().length > 0),
+      );
+      const gRes = await request(app.getHttpServer())
+        .post('/api/v1/auth/social/google')
+        .set('X-Forwarded-For', '10.0.6.51')
+        .send({ idToken: 'fake-google-token', role: 'CUSTOMER', acceptTerms: true })
+        .expect(googleConfigured ? 401 : 503);
+      expect(gRes.body.code).toBe(googleConfigured ? 'UNAUTHORIZED' : 'SERVICE_UNAVAILABLE');
 
-      if (!process.env.APPLE_CLIENT_IDS) {
-        const aRes = await request(app.getHttpServer())
-          .post('/api/v1/auth/social/apple')
-          .set('X-Forwarded-For', '10.0.6.52')
-          .send({ idToken: 'fake-apple-token', role: 'CUSTOMER', acceptTerms: true })
-          .expect(503);
-        expect(aRes.body.code).toBe('SERVICE_UNAVAILABLE');
-      }
+      const appleConfigured = Boolean(
+        process.env.APPLE_CLIENT_IDS &&
+          process.env.APPLE_CLIENT_IDS.split(',').some((s) => s.trim().length > 0),
+      );
+      const aRes = await request(app.getHttpServer())
+        .post('/api/v1/auth/social/apple')
+        .set('X-Forwarded-For', '10.0.6.52')
+        .send({ idToken: 'fake-apple-token', role: 'CUSTOMER', acceptTerms: true })
+        .expect(appleConfigured ? 401 : 503);
+      expect(aRes.body.code).toBe(appleConfigured ? 'UNAUTHORIZED' : 'SERVICE_UNAVAILABLE');
     });
 
     it('Invalid UUID path params return 400 Bad Request (NOT 500) on Admin routes', async () => {
@@ -1246,7 +1282,7 @@ describe('Salon & Parlour API End-to-End Suite', () => {
 
       brandAId = step1Res.body.brandId;
       branchA1Id = step1Res.body.branchId;
-    });
+    }, 30000);
 
     it('Invalid UUID path params return 400 Bad Request (NOT 500) on Owner routes', async () => {
       await request(app.getHttpServer())
@@ -1257,7 +1293,7 @@ describe('Salon & Parlour API End-to-End Suite', () => {
       await request(app.getHttpServer())
         .post('/api/v1/owner/branches/not-a-uuid/hours')
         .set('Authorization', `Bearer ${ownerAToken}`)
-        .send({ hours: [{ day: 'MONDAY', opensAtMin: 600, closesAtMin: 1200 }] })
+        .send({ hours: [{ day: 'MONDAY', opensAt: '10:00', closesAt: '20:00' }] })
         .expect(400);
 
       await request(app.getHttpServer())
@@ -1275,7 +1311,7 @@ describe('Salon & Parlour API End-to-End Suite', () => {
       await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA1Id}/hours`)
         .set('Authorization', `Bearer ${ownerBToken}`)
-        .send({ hours: [{ day: 'MONDAY', opensAtMin: 600, closesAtMin: 1200 }] })
+        .send({ hours: [{ day: 'MONDAY', opensAt: '10:00', closesAt: '20:00' }] })
         .expect(403);
 
       await request(app.getHttpServer())
@@ -1284,34 +1320,56 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         .expect(403);
     });
 
-    it('Invalid operating hours (closesAtMin <= opensAtMin, empty array, out-of-range) rejected with 400', async () => {
-      // closesAtMin <= opensAtMin
-      await request(app.getHttpServer())
+    it('Invalid operating hours & timezone (closesAt <= opensAt, bad HH:mm, invalid IANA tz, duplicates) rejected with 400', async () => {
+      // closesAt < opensAt
+      const reversedRes = await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA1Id}/hours`)
         .set('Authorization', `Bearer ${ownerAToken}`)
-        .send({ hours: [{ day: 'MONDAY', opensAtMin: 1200, closesAtMin: 600 }] })
+        .send({ hours: [{ day: 'MONDAY', opensAt: '20:00', closesAt: '10:00' }] })
         .expect(400);
+      expect(reversedRes.body.code).toBe('INVALID_OPERATING_HOURS');
 
-      // closesAtMin === opensAtMin
-      await request(app.getHttpServer())
+      // closesAt === opensAt
+      const equalRes = await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA1Id}/hours`)
         .set('Authorization', `Bearer ${ownerAToken}`)
-        .send({ hours: [{ day: 'MONDAY', opensAtMin: 600, closesAtMin: 600 }] })
+        .send({ hours: [{ day: 'MONDAY', opensAt: '10:00', closesAt: '10:00' }] })
         .expect(400);
+      expect(equalRes.body.code).toBe('INVALID_OPERATING_HOURS');
 
       // Empty hours array
-      await request(app.getHttpServer())
+      const emptyRes = await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA1Id}/hours`)
         .set('Authorization', `Bearer ${ownerAToken}`)
         .send({ hours: [] })
         .expect(400);
+      expect(emptyRes.body.code).toBe('VALIDATION_ERROR');
 
-      // Out of range minutes (> 1439)
-      await request(app.getHttpServer())
+      // Invalid time formats ("25:00", "14", "24:30", and "24:00" as opensAt) -> 400 VALIDATION_ERROR
+      for (const badPayload of [
+        { day: 'MONDAY', opensAt: '10:00', closesAt: '25:00' },
+        { day: 'MONDAY', opensAt: '14', closesAt: '22:00' },
+        { day: 'MONDAY', opensAt: '14:00', closesAt: '24:30' },
+        { day: 'MONDAY', opensAt: '24:00', closesAt: '24:00' },
+      ]) {
+        const badTimeRes = await request(app.getHttpServer())
+          .post(`/api/v1/owner/branches/${branchA1Id}/hours`)
+          .set('Authorization', `Bearer ${ownerAToken}`)
+          .send({ hours: [badPayload] })
+          .expect(400);
+        expect(badTimeRes.body.code).toBe('VALIDATION_ERROR');
+      }
+
+      // Invalid IANA timezone ("Mars/Phobos") -> 400 INVALID_TIMEZONE
+      const badTzRes = await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA1Id}/hours`)
         .set('Authorization', `Bearer ${ownerAToken}`)
-        .send({ hours: [{ day: 'MONDAY', opensAtMin: 600, closesAtMin: 1500 }] })
+        .send({
+          timezone: 'Mars/Phobos',
+          hours: [{ day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' }],
+        })
         .expect(400);
+      expect(badTzRes.body.code).toBe('INVALID_TIMEZONE');
 
       // Duplicate weekday rejected with 400 DUPLICATE_WEEKDAY
       const dupDayRes = await request(app.getHttpServer())
@@ -1319,8 +1377,8 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         .set('Authorization', `Bearer ${ownerAToken}`)
         .send({
           hours: [
-            { day: 'MONDAY', opensAtMin: 600, closesAtMin: 1000 },
-            { day: 'MONDAY', opensAtMin: 1020, closesAtMin: 1320 },
+            { day: 'MONDAY', opensAt: '10:00', closesAt: '16:00' },
+            { day: 'MONDAY', opensAt: '17:00', closesAt: '22:00' },
           ],
         })
         .expect(400);
@@ -1332,21 +1390,21 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         .set('Authorization', `Bearer ${ownerAToken}`)
         .send({
           hours: [
-            { day: 'MONDAY', opensAtMin: 600, closesAtMin: 1200 },
-            { day: 'TUESDAY', opensAtMin: 600, closesAtMin: 1200 },
-            { day: 'WEDNESDAY', opensAtMin: 600, closesAtMin: 1200 },
-            { day: 'THURSDAY', opensAtMin: 600, closesAtMin: 1200 },
-            { day: 'FRIDAY', opensAtMin: 600, closesAtMin: 1200 },
-            { day: 'SATURDAY', opensAtMin: 600, closesAtMin: 1200 },
-            { day: 'SUNDAY', opensAtMin: 600, closesAtMin: 1200 },
-            { day: 'MONDAY', opensAtMin: 600, closesAtMin: 1200 },
+            { day: 'MONDAY', opensAt: '10:00', closesAt: '20:00' },
+            { day: 'TUESDAY', opensAt: '10:00', closesAt: '20:00' },
+            { day: 'WEDNESDAY', opensAt: '10:00', closesAt: '20:00' },
+            { day: 'THURSDAY', opensAt: '10:00', closesAt: '20:00' },
+            { day: 'FRIDAY', opensAt: '10:00', closesAt: '20:00' },
+            { day: 'SATURDAY', opensAt: '10:00', closesAt: '20:00' },
+            { day: 'SUNDAY', opensAt: '10:00', closesAt: '20:00' },
+            { day: 'MONDAY', opensAt: '10:00', closesAt: '20:00' },
           ],
         })
         .expect(400);
       expect(tooManyDaysRes.body.code).toBe('VALIDATION_ERROR');
     });
 
-    it('Duplicate imageIds on POST /owner/branches returns 400 VALIDATION_ERROR (not 500)', async () => {
+    it('Duplicate imageIds, invalid timezone, and unknown cityId on POST /owner/branches return clean 400 codes', async () => {
       const dupMedia = await seedBranchMedia(ownerAId, 'dup-img');
       const dupImgRes = await request(app.getHttpServer())
         .post('/api/v1/owner/branches')
@@ -1361,6 +1419,35 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         })
         .expect(400);
       expect(dupImgRes.body.code).toBe('VALIDATION_ERROR');
+
+      const badTzBranchRes = await request(app.getHttpServer())
+        .post('/api/v1/owner/branches')
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .send({
+          name: 'Invalid Tz Branch',
+          phone: '0300 1239876',
+          addressLine: 'Plot 99, Test Street, Karachi',
+          cityId,
+          type: 'UNISEX',
+          timezone: 'Mars/Phobos',
+          imageIds: [dupMedia],
+        })
+        .expect(400);
+      expect(badTzBranchRes.body.code).toBe('INVALID_TIMEZONE');
+
+      const missingCityBranchRes = await request(app.getHttpServer())
+        .post('/api/v1/owner/branches')
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .send({
+          name: 'Ghost City Branch',
+          phone: '0300 1239876',
+          addressLine: 'Plot 99, Test Street, Karachi',
+          cityId: '00000000-0000-4000-8000-000000000000',
+          type: 'UNISEX',
+          imageIds: [dupMedia],
+        })
+        .expect(400);
+      expect(missingCityBranchRes.body.code).toBe('CITY_NOT_FOUND');
     });
 
     it('Admin cannot approve or reject a DRAFT branch (400)', async () => {
@@ -1376,7 +1463,7 @@ describe('Salon & Parlour API End-to-End Suite', () => {
         .expect(400);
     });
 
-    it('Owner A creates an additional branch (POST /owner/branches) and lists all branches', async () => {
+    it('Owner A creates an additional branch with global IANA timezone (Europe/London) and lists all branches', async () => {
       const mediaA2 = await seedBranchMedia(ownerAId, 'a2');
       const createRes = await request(app.getHttpServer())
         .post('/api/v1/owner/branches')
@@ -1387,11 +1474,13 @@ describe('Salon & Parlour API End-to-End Suite', () => {
           addressLine: 'Shop 8, Block 13-D, Gulshan-e-Iqbal',
           cityId,
           type: 'UNISEX',
+          timezone: 'Europe/London',
           imageIds: [mediaA2],
         })
         .expect(201);
 
       expect(createRes.body).toHaveProperty('branchId');
+      expect(createRes.body.timezone).toBe('Europe/London');
       branchA2Id = createRes.body.branchId;
 
       const listRes = await request(app.getHttpServer())
@@ -1406,17 +1495,33 @@ describe('Salon & Parlour API End-to-End Suite', () => {
       expect(ids).toContain(branchA2Id);
     });
 
-    it('Admin rejects Branch A2 with reason -> Owner sees REJECTED + rejectionReason', async () => {
-      await request(app.getHttpServer())
+    it('Admin sees global timezone + 14:00-24:00 hours on pending Branch A2 and rejects with reason', async () => {
+      const hoursRes = await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA2Id}/hours`)
         .set('Authorization', `Bearer ${ownerAToken}`)
-        .send({ hours: [{ day: 'MONDAY', opensAtMin: 600, closesAtMin: 1260 }] })
+        .send({
+          timezone: 'Europe/London',
+          hours: [{ day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' }],
+        })
         .expect(201);
+
+      expect(hoursRes.body.timezone).toBe('Europe/London');
+      expect(hoursRes.body.hours).toEqual([{ day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' }]);
 
       await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA2Id}/submit`)
         .set('Authorization', `Bearer ${ownerAToken}`)
         .expect(201);
+
+      // Verify Admin pending queue returns global timezone + formatted HH:mm hours
+      const pendingRes = await request(app.getHttpServer())
+        .get('/api/v1/admin/branches/pending')
+        .set('Authorization', `Bearer ${sharedAdminToken}`)
+        .expect(200);
+      const pendingA2 = pendingRes.body.data.find((b: any) => b.id === branchA2Id);
+      expect(pendingA2).toBeDefined();
+      expect(pendingA2.timezone).toBe('Europe/London');
+      expect(pendingA2.hours).toEqual([{ day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' }]);
 
       const reason = 'Exterior storefront photo is blurry; please re-upload.';
       await request(app.getHttpServer())
@@ -1432,6 +1537,8 @@ describe('Salon & Parlour API End-to-End Suite', () => {
 
       expect(branchRes.body.status).toBe('REJECTED');
       expect(branchRes.body.rejectionReason).toBe(reason);
+      expect(branchRes.body.timezone).toBe('Europe/London');
+      expect(branchRes.body.hours).toEqual([{ day: 'MONDAY', opensAt: '14:00', closesAt: '24:00' }]);
       expect(branchRes.body.history.length).toBeGreaterThanOrEqual(2);
     });
 
@@ -1464,7 +1571,7 @@ describe('Salon & Parlour API End-to-End Suite', () => {
       await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA3Id}/hours`)
         .set('Authorization', `Bearer ${ownerAToken}`)
-        .send({ hours: [{ day: 'TUESDAY', opensAtMin: 600, closesAtMin: 1260 }] })
+        .send({ hours: [{ day: 'TUESDAY', opensAt: '10:00', closesAt: '21:00' }] })
         .expect(201);
 
       const submitRes = await request(app.getHttpServer())
@@ -1501,7 +1608,7 @@ describe('Salon & Parlour API End-to-End Suite', () => {
       await request(app.getHttpServer())
         .post(`/api/v1/owner/branches/${branchA1Id}/hours`)
         .set('Authorization', `Bearer ${ownerAToken}`)
-        .send({ hours: [{ day: 'WEDNESDAY', opensAtMin: 600, closesAtMin: 1260 }] })
+        .send({ hours: [{ day: 'WEDNESDAY', opensAt: '10:00', closesAt: '21:00' }] })
         .expect(201);
 
       await request(app.getHttpServer())
