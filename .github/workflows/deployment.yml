@@ -143,6 +143,7 @@ jobs:
           GH_ACTOR: ${{ github.actor }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
+          ENV_NAME: ${{ steps.target.outputs.env_name }}
           APP_DIR: ${{ steps.target.outputs.app_dir }}
           COMPOSE_FILE: ${{ steps.target.outputs.compose_file }}
           PORT: ${{ steps.target.outputs.port }}
@@ -172,6 +173,9 @@ jobs:
             PORT="$3"
             BRANCH="$4"
             GH_REPO="$5"
+            ENV_NAME="$6"
+            PROJECT_NAME="b4u-${ENV_NAME}"
+            CONTAINER_NAME="b4u_api_${ENV_NAME}"
 
             mkdir -p "$APP_DIR"
             cd "$APP_DIR"
@@ -192,21 +196,28 @@ jobs:
 
             docker network inspect b4u-net >/dev/null 2>&1 || docker network create b4u-net
 
-            echo "==> Pulling prebuilt image via ${COMPOSE_FILE}..."
-            docker compose -f "$COMPOSE_FILE" pull
+            echo "==> Pulling prebuilt image via ${COMPOSE_FILE} (project: ${PROJECT_NAME})..."
+            docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" pull
+
+            # One-time migration: remove legacy container created under shared default project 'b4u'
+            OLD_PROJECT="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+            if [ "$OLD_PROJECT" = "b4u" ]; then
+              echo "==> Migrating ${CONTAINER_NAME} from legacy project 'b4u' to '${PROJECT_NAME}'..."
+              docker rm -f "$CONTAINER_NAME" || true
+            fi
 
             echo "==> Starting updated container..."
-            docker compose -f "$COMPOSE_FILE" up -d --remove-orphans
+            docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" up -d --remove-orphans
 
             echo "==> Pushing Prisma schema..."
             if [ "$BRANCH" = "main" ]; then
-              docker compose -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate
+              docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate
             else
-              docker compose -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate --accept-data-loss
+              docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate --accept-data-loss
             fi
 
             echo "==> Running idempotent seed..."
-            docker compose -f "$COMPOSE_FILE" exec -T api node dist/prisma/seed.js
+            docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api node dist/prisma/seed.js
 
             echo "==> Pruning unused Docker images to save EBS space..."
             docker image prune -f
@@ -225,9 +236,9 @@ jobs:
 
             if [ "$HEALTH_OK" -ne 1 ]; then
               echo "ERROR: Health check failed after 15 attempts! Recent container logs:" >&2
-              docker compose -f "$COMPOSE_FILE" logs --tail=60 api >&2 || true
+              docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" logs --tail=60 api >&2 || true
               exit 1
             fi
           REMOTE_EOF
           } | ssh -o BatchMode=yes -i ~/.ssh/deploy_key "ubuntu@${EC2_HOST}" bash -s -- \
-            "$APP_DIR" "$COMPOSE_FILE" "$PORT" "$BRANCH" "$GH_REPO"
+            "$APP_DIR" "$COMPOSE_FILE" "$PORT" "$BRANCH" "$GH_REPO" "$ENV_NAME"

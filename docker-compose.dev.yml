@@ -1,3 +1,5 @@
+name: b4u-dev
+
 services:
   api:
     image: ghcr.io/abdulhaq-coder/b4u:dev

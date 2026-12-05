@@ -1,3 +1,5 @@
+name: b4u-prod
+
 services:
   api:
     image: ghcr.io/abdulhaq-coder/b4u:prod
