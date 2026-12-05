@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b4u-api-collection-v1-2026",
     "name": "Beauty4U Salon & Parlour API (v1)",
-    "description": "Complete, self-contained Postman Collection v2.1 for Beauty4U Salon & Parlour Booking Backend.\n\n### 1-Click Import & Usage\nImport this single JSON file into Postman — all Collection Variables are pre-configured with `baseUrl = https://api.dev.beautie4u.com/api/v1`.\n\n### Environments (edit `baseUrl` or import from `postman/`)\n- **Local:** `http://localhost:3000/api/v1`\n- **Dev (default):** `https://api.dev.beautie4u.com/api/v1`\n- **Staging:** `https://api.staging.beautie4u.com/api/v1`\n- **Production:** `https://api.beautie4u.com/api/v1`\n\n### Auto-Captured Variables\nAutomated test scripts save `cityId`, `accessToken`, `refreshToken`, `ownerAccessToken`, `ownerRefreshToken`, `adminAccessToken`, `adminRefreshToken`, `challengeToken`, `avatarMediaId`, `brandLogoMediaId`, `branchMediaId`, `brandId`, and `branchId`.\n\n> Security Note: Zero real passwords or secrets are included. Replace placeholder values (`<customer_password>`, `<owner_password>`, `<admin_email>`, `<admin_password>`) in Collection Variables or an Environment before running Auth flows.",
+    "description": "Complete, self-contained Postman Collection v2.1 for Beauty4U Salon & Parlour Booking Backend (85/85 API routes).\n\n### 1-Click Import & Usage\nImport this single JSON file into Postman — all Collection Variables are pre-configured with `baseUrl = https://api.dev.beautie4u.com/api/v1`.\n\n### Environments (edit `baseUrl` or import from `postman/`)\n- **Local:** `http://localhost:3000/api/v1`\n- **Dev (default):** `https://api.dev.beautie4u.com/api/v1`\n- **Staging:** `https://api.staging.beautie4u.com/api/v1`\n- **Production:** `https://api.beautie4u.com/api/v1`\n\n### Auto-Captured Variables\nAutomated test scripts save `cityId`, `accessToken`, `refreshToken`, `ownerAccessToken`, `ownerRefreshToken`, `adminAccessToken`, `adminRefreshToken`, `challengeToken`, `avatarMediaId`, `brandLogoMediaId`, `branchMediaId`, `brandId`, `branchId`, `categoryId`, `subcategoryId`, `adminCategoryId`, `postImageMediaId`, `videoMediaId`, `videoThumbnailId`, `videoUploadUrl`, `postId`, `serviceMediaId`, `dealMediaId`, `serviceId`, `dealId`, `reviewId`, `staffAvatarMediaId`, `staffId`, and `workLogId`.\n\n> Security Note: Zero real passwords or secrets are included. Replace placeholder values (`<customer_password>`, `<owner_password>`, `<admin_email>`, `<admin_password>`) in Collection Variables or an Environment before running Auth flows.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -115,6 +115,86 @@
     {
       "key": "totpCode",
       "value": "123456",
+      "type": "string"
+    },
+    {
+      "key": "categoryId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "subcategoryId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminCategoryId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "postImageMediaId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "videoMediaId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "videoThumbnailId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "videoUploadUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "postId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "serviceMediaId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "dealMediaId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "serviceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "dealId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reviewId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "staffAvatarMediaId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "staffId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "workLogId",
+      "value": "",
       "type": "string"
     }
   ],
@@ -1597,7 +1677,7 @@
     },
     {
       "name": "05. Media Upload",
-      "description": "Multipart image uploads (max 5 MB, JPEG/PNG/WebP converted to EXIF-stripped WebP).",
+      "description": "Multipart image uploads (max 5 MB, JPEG/PNG/WebP converted to EXIF-stripped WebP) and direct S3 presigned video uploads (max 50 MB, up to 180s) with HeadObject confirmation.",
       "item": [
         {
           "name": "Upload Avatar Image (AVATAR)",
@@ -1792,6 +1872,452 @@
                 }
               ]
             }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Post Image (POST_IMAGE — Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Captures postImageMediaId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"url\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"postImageMediaId\", json.id); if (pm.environment.name) pm.environment.set(\"postImageMediaId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Owner-only salon post image upload (1600px WebP). Captures postImageMediaId.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "purpose",
+                  "value": "POST_IMAGE",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Video Thumbnail (VIDEO_THUMBNAIL — Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Captures videoThumbnailId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"url\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"videoThumbnailId\", json.id); if (pm.environment.name) pm.environment.set(\"videoThumbnailId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Owner-only video cover thumbnail upload (1200px WebP). Captures videoThumbnailId.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "purpose",
+                  "value": "VIDEO_THUMBNAIL",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Service Photo (SERVICE_IMAGE — Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Captures serviceMediaId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"url\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"serviceMediaId\", json.id); if (pm.environment.name) pm.environment.set(\"serviceMediaId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Owner-only service photo upload (1200px WebP). Captures `serviceMediaId`.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "purpose",
+                  "value": "SERVICE_IMAGE",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Deal Photo (DEAL_IMAGE — Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Captures dealMediaId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"url\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"dealMediaId\", json.id); if (pm.environment.name) pm.environment.set(\"dealMediaId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Owner-only deal/package banner upload (1200px WebP). Captures `dealMediaId`.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "purpose",
+                  "value": "DEAL_IMAGE",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Upload Staff Avatar (STAFF_AVATAR — Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Captures staffAvatarMediaId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"url\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"staffAvatarMediaId\", json.id); if (pm.environment.name) pm.environment.set(\"staffAvatarMediaId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Owner-only staff avatar upload (512x512 square cover WebP). Captures `staffAvatarMediaId`.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "purpose",
+                  "value": "STAFF_AVATAR",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create Video Presigned URL (POST_VIDEO — Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns signed PUT URL and captures videoMediaId & videoUploadUrl\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"uploadUrl\");",
+                  "  pm.expect(json.method).to.eql(\"PUT\");",
+                  "  pm.expect(json).to.have.property(\"requiredHeaders\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"videoMediaId\", json.id); if (pm.environment.name) pm.environment.set(\"videoMediaId\", json.id); }",
+                  "  if (json.uploadUrl) { pm.collectionVariables.set(\"videoUploadUrl\", json.uploadUrl); if (pm.environment.name) pm.environment.set(\"videoUploadUrl\", json.uploadUrl); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/media/presigned-url",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "presigned-url"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Generates a 5-minute direct S3 presigned PUT URL for a salon video (video/mp4, video/quicktime, or video/webm; 1 KB–50 MB; 1–180s). Upload raw binary video to `uploadUrl` with `requiredHeaders` (matching `sizeBytes`), then call Confirm Video Upload.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"POST_VIDEO\",\n  \"contentType\": \"video/mp4\",\n  \"sizeBytes\": 2097152,\n  \"durationSec\": 30,\n  \"width\": 1080,\n  \"height\": 1920\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Confirm Video Upload (Owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200 (or 400 if file not PUT to S3 yet)\", function () {",
+                  "  pm.expect([200, 400]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Confirms uploaded video asset on 200\", function () {",
+                  "  const json = pm.response.json();",
+                  "  if (pm.response.code === 200) {",
+                  "    pm.expect(json.confirmed).to.eql(true);",
+                  "    pm.expect(json).to.have.property(\"url\");",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/media/{{videoMediaId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "media",
+                "{{videoMediaId}}",
+                "confirm"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Verifies via S3 HeadObject that the video was uploaded, validates Content-Type & <= 50 MB size, and marks `confirmedAt` so it can be attached to a salon post."
           },
           "response": []
         }
@@ -2570,6 +3096,3018 @@
                 }
               }
             }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "08. Categories (Public & Admin)",
+      "description": "Public service categories & subcategories discovery (nested tree or flat, genderScope, search) and Admin CRUD (max 2 levels).",
+      "item": [
+        {
+          "name": "List Public Categories (Tree / Filter)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns seeded categories and captures categoryId & subcategoryId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data).to.be.an(\"array\").that.is.not.empty;",
+                  "  const withChild = json.data.find((c) => Array.isArray(c.children) && c.children.length > 0) || json.data[0];",
+                  "  if (withChild.id) { pm.collectionVariables.set(\"categoryId\", withChild.id); if (pm.environment.name) pm.environment.set(\"categoryId\", withChild.id); }",
+                  "  if (withChild.children && withChild.children[0]) {",
+                  "    if (withChild.children[0].id) { pm.collectionVariables.set(\"subcategoryId\", withChild.children[0].id); if (pm.environment.name) pm.environment.set(\"subcategoryId\", withChild.children[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories?tree=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories"
+              ],
+              "query": [
+                {
+                  "key": "tree",
+                  "value": "true"
+                },
+                {
+                  "key": "genderScope",
+                  "value": "LADIES",
+                  "disabled": true
+                },
+                {
+                  "key": "includeUnisex",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "parentId",
+                  "value": "{{categoryId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "bridal",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Returns active service categories in nested tree format by default (16 seeded parents & 168 subcategories). Toggle query params to test flat mode, genderScope, includeUnisex, parentId, or search. Auto-captures categoryId and subcategoryId."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Public Category Details by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns category details with children array\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"slug\");",
+                  "  pm.expect(json).to.have.property(\"children\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Returns a single active category or subcategory with parent summary and active children."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin — List All Categories (Includes Inactive)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Includes admin fields (isActive, createdAt)\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data).to.be.an(\"array\").that.is.not.empty;",
+                  "  pm.expect(json.data[0]).to.have.property(\"isActive\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories?tree=true&includeInactive=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories"
+              ],
+              "query": [
+                {
+                  "key": "tree",
+                  "value": "true"
+                },
+                {
+                  "key": "includeInactive",
+                  "value": "true"
+                },
+                {
+                  "key": "genderScope",
+                  "value": "UNISEX",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Admin-only list of all categories & subcategories, including inactive records by default."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin — Create Category or Subcategory",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201 or 409\", function () {",
+                  "  pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Captures adminCategoryId on 201\", function () {",
+                  "  const json = pm.response.json();",
+                  "  if (pm.response.code === 201) {",
+                  "    pm.expect(json).to.have.property(\"id\");",
+                  "    if (json.id) { pm.collectionVariables.set(\"adminCategoryId\", json.id); if (pm.environment.name) pm.environment.set(\"adminCategoryId\", json.id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a top-level category (omit `parentId`) or subcategory (include `parentId` of a root category; max depth = 2). Auto-captures `adminCategoryId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Luxury Spa Rituals\",\n  \"description\": \"Signature Moroccan bath, aromatherapy, and body polish treatments.\",\n  \"icon\": \"sparkles\",\n  \"genderScope\": \"LADIES\",\n  \"sortOrder\": 170,\n  \"isActive\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin — Update Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Category updated\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"updatedAt\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories/{{adminCategoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories",
+                "{{adminCategoryId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates category name, slug, description, icon, genderScope, parentId (or null), imageId (or null), sortOrder, or isActive.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated luxury spa and Hammam wellness rituals.\",\n  \"sortOrder\": 175,\n  \"isActive\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Admin — Delete Category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200 or 409\", function () {",
+                  "  pm.expect([200, 409]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/categories/{{adminCategoryId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "categories",
+                "{{adminCategoryId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Deletes an unused leaf category (no subcategories or linked posts). Releases attached CATEGORY_IMAGE media."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "09. Salon Posts — Owner CRUD",
+      "description": "Salon owner endpoints to create, list, edit, and delete salon work/transformation posts (1–5 images and/or confirmed videos).",
+      "item": [
+        {
+          "name": "Owner — Create Salon Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns created post and captures postId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json.status).to.eql(\"PUBLISHED\");",
+                  "  pm.expect(json.media).to.be.an(\"array\").that.is.not.empty;",
+                  "  if (json.id) { pm.collectionVariables.set(\"postId\", json.id); if (pm.environment.name) pm.environment.set(\"postId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "posts"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Publishes a salon post with 1–5 media items (POST_IMAGE and/or confirmed POST_VIDEO with optional VIDEO_THUMBNAIL). Optionally include `\"serviceId\": \"{{serviceId}}\"`, `\"dealId\": \"{{dealId}}\"`, and/or `\"staffId\": \"{{staffId}}\"` (same brand, active non-deleted staff). When `staffId` is provided without `taggedStylistName`/`taggedStylistRole`, the backend auto-fills stylist name, title, and `avatarUrl` from the Staff profile. Auto-captures `postId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"caption\": \"Signature soft glam Walima bridal look with classic jura styling.\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"subcategoryId\": \"{{subcategoryId}}\",\n  \"taggedStylistName\": \"Ayesha Khan\",\n  \"taggedStylistRole\": \"Senior Bridal Makeup Artist\",\n  \"media\": [\n    {\n      \"mediaId\": \"{{postImageMediaId}}\"\n    }\n  ]\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List My Salon Posts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated owner posts\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0 && !pm.collectionVariables.get(\"postId\")) {",
+                  "    if (json.data[0].id) { pm.collectionVariables.set(\"postId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"postId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/posts?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "serviceId",
+                  "value": "{{serviceId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "dealId",
+                  "value": "{{dealId}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists all non-removed posts authored by the authenticated salon owner (including Draft/Pending branch posts and Hidden posts)."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Salon Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Post updated cleanly\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"caption\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "posts",
+                "{{postId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates caption, category/subcategory, linked `serviceId`/`dealId`/`staffId` (pass `null` to unlink), stylist tags, or replaces ordered media (automatically releasing removed media assets).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"caption\": \"Updated signature soft glam Walima bridal transformation.\",\n  \"taggedStylistName\": \"Ayesha Khan\",\n  \"taggedStylistRole\": \"Lead Bridal Artist\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete Salon Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Confirms deletion\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "posts",
+                "{{postId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Deletes the owner’s salon post and releases all attached media assets (`usedBy = null`)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10. Explore Feed, Likes, Saves & Reports",
+      "description": "Public/optional-auth Explore feed (all, trending, my), single post view tracking, likes, bookmarks (saves), and UGC reporting.",
+      "item": [
+        {
+          "name": "Explore Feed (all / trending / my)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated Explore feed and captures postId if available\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0 && !pm.collectionVariables.get(\"postId\")) {",
+                  "    if (json.data[0].id) { pm.collectionVariables.set(\"postId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"postId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/posts?tab=all&page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "tab",
+                  "value": "all"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{subcategoryId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "cityId",
+                  "value": "{{cityId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "bridal",
+                  "disabled": true
+                },
+                {
+                  "key": "serviceId",
+                  "value": "{{serviceId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "dealId",
+                  "value": "{{dealId}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Public Explore feed with optional Bearer auth (add Bearer `{{accessToken}}` or `{{ownerAccessToken}}` to enrich viewer flags or query `tab=my` as Owner). Supports `tab=all|trending|my` and category/branch/city/serviceId/dealId/search filters."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Single Post Details & Track View",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns full post details with media and viewer flags\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"viewsCount\");",
+                  "  pm.expect(json).to.have.property(\"viewer\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "posts",
+                "{{postId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Gets single post details with Redis-deduplicated view count increment (1 hour TTL per viewer/IP)."
+          },
+          "response": []
+        },
+        {
+          "name": "Toggle Like on Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns toggled liked boolean and likesCount\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"liked\");",
+                  "  pm.expect(json).to.have.property(\"likesCount\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/posts/{{postId}}/like",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "posts",
+                "{{postId}}",
+                "like"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Toggles like ON/OFF on a published post and recomputes `trendingScore`."
+          },
+          "response": []
+        },
+        {
+          "name": "Toggle Save (Bookmark) on Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns toggled saved boolean and savesCount\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"saved\");",
+                  "  pm.expect(json).to.have.property(\"savesCount\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/posts/{{postId}}/save",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "posts",
+                "{{postId}}",
+                "save"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Toggles bookmark (save) ON/OFF on a published post and recomputes `trendingScore`."
+          },
+          "response": []
+        },
+        {
+          "name": "List My Liked Posts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated liked posts\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/posts/liked?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "posts",
+                "liked"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists published posts on approved branches liked by the authenticated user."
+          },
+          "response": []
+        },
+        {
+          "name": "List My Saved (Bookmarked) Posts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated saved posts\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/posts/saved?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "posts",
+                "saved"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists published posts on approved branches bookmarked by the authenticated user."
+          },
+          "response": []
+        },
+        {
+          "name": "Report Post for Moderation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201 or 409\", function () {",
+                  "  pm.expect([201, 409]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns report record on 201\", function () {",
+                  "  const json = pm.response.json();",
+                  "  if (pm.response.code === 201) {",
+                  "    pm.expect(json.status).to.eql(\"OPEN\");",
+                  "    pm.expect(json).to.have.property(\"id\");",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/posts/{{postId}}/report",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "posts",
+                "{{postId}}",
+                "report"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Reports a post for admin moderation. Reasons: SPAM, INAPPROPRIATE, COPYRIGHT, MISLEADING, HARASSMENT, OTHER. Self-reporting returns 400; duplicate report by same user returns 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"MISLEADING\",\n  \"details\": \"Photos appear to be heavily edited stock imagery rather than actual salon work.\"\n}"
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "11. Admin Post Moderation",
+      "description": "Platform admin queue for reported salon posts and moderation actions (HIDE, RESTORE, DISMISS_REPORTS, REMOVE).",
+      "item": [
+        {
+          "name": "Admin — List Reported Posts",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated reported posts with reporter details\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/posts/reported?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "posts",
+                "reported"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists reported posts ordered by report volume, including openReportsCount and individual reporter records."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin — Moderate Post (HIDE / RESTORE / DISMISS_REPORTS / REMOVE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Moderation action applied\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"postId\");",
+                  "  pm.expect(json).to.have.property(\"action\");",
+                  "  pm.expect(json).to.have.property(\"status\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/posts/{{postId}}/moderate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "posts",
+                "{{postId}}",
+                "moderate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Applies moderation action on a post: `HIDE` (hides from public feed, marks open reports REVIEWED), `RESTORE` (publishes a hidden post again), `DISMISS_REPORTS` (marks open reports DISMISSED), or `REMOVE` (permanently removes post and releases media).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"HIDE\",\n  \"reason\": \"Hidden pending verification of salon portfolio ownership.\"\n}"
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "12. Owner Services & Branch Overrides",
+      "item": [
+        {
+          "name": "Owner — Create Service",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns created service with discountedPrice and captures serviceId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"discountedPrice\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"serviceId\", json.id); if (pm.environment.name) pm.environment.set(\"serviceId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/services",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "services"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a new salon service under the authenticated owner brand. Optionally include `\"imageId\": \"{{serviceMediaId}}\"` and `\"subcategoryId\": \"{{subcategoryId}}\"`. Auto-captures `serviceId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Signature Haircut & Blowdry\",\n  \"description\": \"Precision haircut, relaxing wash, and voluminous blowdry finish.\",\n  \"price\": 3500,\n  \"discountPercent\": 10,\n  \"durationMin\": 45,\n  \"categoryId\": \"{{categoryId}}\",\n  \"subcategoryId\": \"{{subcategoryId}}\",\n  \"sortOrder\": 1,\n  \"isActive\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List My Services",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated owner services and captures serviceId if empty\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0 && !pm.collectionVariables.get(\"serviceId\")) {",
+                  "    if (json.data[0].id) { pm.collectionVariables.set(\"serviceId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"serviceId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/services?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "services"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "blowdry",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists paginated services for the authenticated owner brand with optional category, status, and search filters."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Service",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Service updated with recalculated discountedPrice\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"discountedPrice\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/services/{{serviceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "services",
+                "{{serviceId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates service fields (name, description, price, discountPercent, durationMin, categoryId, subcategoryId, imageId, sortOrder, isActive). Pass `null` for description/subcategoryId/imageId to clear.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Signature Haircut & Gloss Blowdry\",\n  \"price\": 4000,\n  \"discountPercent\": 15,\n  \"durationMin\": 50\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Upsert Branch Service Override",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Saves branch override and returns effective pricing\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"branchId\");",
+                  "  pm.expect(json).to.have.property(\"effective\");",
+                  "  pm.expect(json.effective).to.have.property(\"discountedPrice\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/services/{{serviceId}}/branches/{{branchId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "services",
+                "{{serviceId}}",
+                "branches",
+                "{{branchId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Sets per-branch price, discount, duration, or availability (`isAvailable: false` hides service at this branch). Pass `null` on override fields to revert to brand defaults.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priceOverride\": 4500,\n  \"discountPercentOverride\": 10,\n  \"durationMinOverride\": 60,\n  \"isAvailable\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete Service",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Service deleted cleanly\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/services/{{serviceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "services",
+                "{{serviceId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Deletes a brand service (blocked with 409 SERVICE_IN_ACTIVE_DEAL if included in an active deal) and releases its image."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13. Owner Deals & Packages",
+      "item": [
+        {
+          "name": "Owner — Create Deal / Package",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns created deal with savings math and captures dealId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"originalPrice\");",
+                  "  pm.expect(json).to.have.property(\"savingsPercent\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"dealId\", json.id); if (pm.environment.name) pm.environment.set(\"dealId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/deals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "deals"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a bundled deal across 1–10 brand services. `discountedPrice` must be strictly less than combined base prices. Omit `branchIds` (or pass `[]`) to apply to all branches. Optionally include `\"imageId\": \"{{dealMediaId}}\"`. Auto-captures `dealId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Bridal Glow Package\",\n  \"description\": \"Signature haircut, blowout, and glowing prep bundle.\",\n  \"discountedPrice\": 2800,\n  \"serviceIds\": [\n    \"{{serviceId}}\"\n  ],\n  \"isFeatured\": true,\n  \"startsAt\": \"2026-01-01T00:00:00.000Z\",\n  \"endsAt\": \"2027-12-31T23:59:59.000Z\",\n  \"branchIds\": [\n    \"{{branchId}}\"\n  ],\n  \"sortOrder\": 1,\n  \"isActive\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List My Deals",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated owner deals and captures dealId if empty\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0 && !pm.collectionVariables.get(\"dealId\")) {",
+                  "    if (json.data[0].id) { pm.collectionVariables.set(\"dealId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"dealId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/deals?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "deals"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "isActive",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "isFeatured",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "bridal",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists paginated deals/packages belonging to the authenticated owner brand."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Deal / Package",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Deal updated with recalculated savings\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"savingsAmount\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/deals/{{dealId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "deals",
+                "{{dealId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates deal name, description (`null` reverts to auto-fallback), discountedPrice, serviceIds, branchIds (`[]` applies to all branches), schedule dates (`null` clears), featured or active status.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Royal Bridal Glow Package\",\n  \"discountedPrice\": 2600,\n  \"isFeatured\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete Deal / Package",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Deal deleted cleanly\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/deals/{{dealId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "deals",
+                "{{dealId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Deletes a deal/package and releases its associated DEAL_IMAGE asset."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "14. Explore Nearby Salons & Full Profile",
+      "item": [
+        {
+          "name": "Explore Nearby Salons & Market Insights",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated salons with marketInsights and captures branchId if empty\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json).to.have.property(\"marketInsights\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0 && !pm.collectionVariables.get(\"branchId\")) {",
+                  "    if (json.data[0].id) { pm.collectionVariables.set(\"branchId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"branchId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/explore?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "explore"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "lat",
+                  "value": "24.8138",
+                  "disabled": true
+                },
+                {
+                  "key": "lng",
+                  "value": "67.0300",
+                  "disabled": true
+                },
+                {
+                  "key": "radiusKm",
+                  "value": "25",
+                  "disabled": true
+                },
+                {
+                  "key": "cityId",
+                  "value": "{{cityId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "hasDeals",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "LADIES",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "bridal",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "nearest",
+                  "disabled": true
+                },
+                {
+                  "key": "excludeOwn",
+                  "value": "true",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Public nearby salon discovery with geo-bounding-box + Haversine distance sorting, rich cards (featuredPackages, servicesOffered), and Redis-cached `marketInsights`. Add optional Bearer `{{ownerAccessToken}}` when using `excludeOwn=true`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Full Salon Branch Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns full salon profile payload\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"branch\");",
+                  "  pm.expect(json).to.have.property(\"gallery\");",
+                  "  pm.expect(json).to.have.property(\"servicesPreview\");",
+                  "  pm.expect(json).to.have.property(\"dealsPreview\");",
+                  "  pm.expect(json).to.have.property(\"openingHours\");",
+                  "  pm.expect(json).to.have.property(\"recentReviews\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Returns complete salon profile: branch details, gallery, servicesPreview (with branch overrides), dealsPreview, recentPosts, openingHours, and recentReviews. Optional Bearer auth allows Owner/Admin to preview DRAFT branches and populates `viewer.isLiked`."
+          },
+          "response": []
+        },
+        {
+          "name": "List Branch Services (Overrides & Related Posts)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated branch services\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/services?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "services"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "subcategoryId",
+                  "value": "{{subcategoryId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "hair",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Lists active, branch-available services with effective branch overrides (`price`, `discountPercent`, `discountedPrice`, `durationMin`) plus `relatedPostsCount` and `relatedPostsPreview`."
+          },
+          "response": []
+        },
+        {
+          "name": "List Branch Deals / Packages (Active)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated active branch deals\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/deals?page=1&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "deals"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "search",
+                  "value": "bridal",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Lists currently valid, non-expired deals applicable to this branch (brand-wide or explicitly linked to `branchId`) with bundled services and `relatedPostsPreview`."
+          },
+          "response": []
+        },
+        {
+          "name": "List Branch Online Staff (Public Picker)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns public online staff without private pay/contact fields\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"branchId\");",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  json.data.forEach(function (member) {",
+                  "    pm.expect(member).to.not.have.property(\"baseSalary\");",
+                  "    pm.expect(member).to.not.have.property(\"commissionPercent\");",
+                  "    pm.expect(member).to.not.have.property(\"defaultCommissionPercent\");",
+                  "    pm.expect(member).to.not.have.property(\"phone\");",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/staff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "staff"
+              ],
+              "query": [
+                {
+                  "key": "serviceId",
+                  "value": "{{serviceId}}",
+                  "disabled": true,
+                  "description": "Optional Service ID to filter staff who perform this service"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Public staff picker for an APPROVED salon branch. Returns only active, online staff with public fields (`id`, `fullName`, `title`, `avatarUrl`, `specialties`, `services`) — strictly omits `baseSalary`, `commissionPercent`, `defaultCommissionPercent`, and `phone`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "15. Client Stories (Reviews)",
+      "item": [
+        {
+          "name": "List Salon Branch Reviews & Rating Breakdown",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated reviews with rating breakdown and captures reviewId if empty\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"summary\");",
+                  "  pm.expect(json.summary).to.have.property(\"breakdown\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0 && !pm.collectionVariables.get(\"reviewId\")) {",
+                  "    if (json.data[0].id) { pm.collectionVariables.set(\"reviewId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"reviewId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/reviews?page=1&limit=10&sort=newest",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "sort",
+                  "value": "newest"
+                },
+                {
+                  "key": "serviceId",
+                  "value": "{{serviceId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "dealId",
+                  "value": "{{dealId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "rating",
+                  "value": "5",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Public paginated Client Stories (reviews) for an approved salon branch with atomic rating summary (`ratingAvg`, `reviewsCount`, 1–5 star `breakdown`)."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — Submit Client Story (Review)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Review created, branchSummary updated, and reviewId captured\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"branchSummary\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"reviewId\", json.id); if (pm.environment.name) pm.environment.set(\"reviewId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/reviews",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "reviews"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Customer-only (completed profile required). Submits a 1–5 star Client Story for an approved salon branch (max 1 review per customer per branch; 409 on duplicate). Optionally include `\"serviceId\": \"{{serviceId}}\"` or `\"dealId\": \"{{dealId}}\"` from the same salon brand. Auto-captures `reviewId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Amazing bridal makeup & blowout experience! Super attentive stylists and spotless studio.\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — Update My Review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Review updated and branchSummary recomputed\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"branchSummary\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reviews/{{reviewId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reviews",
+                "{{reviewId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates your own review (`rating`, `comment`, optional `serviceId`/`dealId` or `null` to clear) and atomically recomputes branch rating summary.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Updated client story: consistently great hospitality and flawless styling!\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Review (Customer Own / Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Review deleted and branchSummary recomputed\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"branchSummary\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reviews/{{reviewId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reviews",
+                "{{reviewId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Deletes your own review (Customer) or moderates/removes an abusive review (switch Bearer token to `{{adminAccessToken}}`). Atomically recomputes branch `ratingAvg` and `reviewsCount`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "16. Owner Staff Management",
+      "description": "Salon owner staff management: create staff with SALARY / COMMISSION / HYBRID compensation, assign brand services & specialties, filter with online/offline summary counters, update/transfer/apply commission to all, 1-tap online toggle, and safe delete/archive.",
+      "item": [
+        {
+          "name": "Owner — Create Staff Member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Creates staff member and captures staffId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"earningType\");",
+                  "  pm.expect(json).to.have.property(\"isOnline\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"staffId\", json.id); if (pm.environment.name) pm.environment.set(\"staffId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a staff member under an owner branch. Compensation models: `SALARY` (`baseSalary > 0`, commission forced `0`), `COMMISSION` (`baseSalary` forced `0`), or `HYBRID` (`baseSalary > 0` + commission). Optionally include `\"avatarId\": \"{{staffAvatarMediaId}}\"` (uploaded via `STAFF_AVATAR`). Auto-captures `staffId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"fullName\": \"Zara Ahmed\",\n  \"title\": \"Senior Hair Stylist\",\n  \"phone\": \"0300 1234567\",\n  \"earningType\": \"HYBRID\",\n  \"baseSalary\": 45000,\n  \"defaultCommissionPercent\": 20,\n  \"isOnline\": true,\n  \"services\": [\n    {\n      \"serviceId\": \"{{serviceId}}\",\n      \"commissionPercent\": 25,\n      \"isSpecialty\": true\n    }\n  ]\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Staff Members",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated staff list with online/offline summary\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"summary\");",
+                  "  pm.expect(json.summary).to.have.all.keys(\"totalStaff\", \"onlineStaff\", \"offlineStaff\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0 && !pm.collectionVariables.get(\"staffId\")) {",
+                  "  if (json.data[0].id) { pm.collectionVariables.set(\"staffId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"staffId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff?page=1&limit=20&status=all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "status",
+                  "value": "all",
+                  "description": "all | online | offline"
+                },
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "earningType",
+                  "value": "HYBRID",
+                  "disabled": true,
+                  "description": "SALARY | COMMISSION | HYBRID"
+                },
+                {
+                  "key": "search",
+                  "value": "Zara",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists active (non-deleted) staff across the owner brand or a specific `branchId`, returning branch/brand-scoped `summary` counters (`totalStaff`, `onlineStaff`, `offlineStaff`) alongside filtered pagination."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Get Staff Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns full staff profile, compensation, and assigned services\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"services\");",
+                  "  pm.expect(json).to.have.property(\"specialties\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns full profile, compensation settings, avatar URL, specialties, and per-service commission assignments for a staff member."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Staff & Apply Commission To All",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Updates staff profile and applies commission rate to all assigned services\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json.services).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates staff profile, compensation model, assigned `services`, transfers `branchId` (within same brand), swaps/clears `avatarId` (`null` releases avatar), or applies `applyCommissionToAll` (0–100, COMMISSION/HYBRID only) to all assigned services in one tap.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Lead Hair & Bridal Stylist\",\n  \"defaultCommissionPercent\": 25,\n  \"applyCommissionToAll\": 30\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Toggle Staff Online / Offline Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Toggles staff online availability\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"isOnline\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "1-tap toggle to mark a staff member online (`true`, visible on public staff picker) or offline (`false`, hidden from customers).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isOnline\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete / Archive Staff Member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Deletes or archives staff member safely\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.deleted).to.eql(true);",
+                  "  pm.expect(json).to.have.property(\"softDeleted\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Smart safe delete: hard-deletes and releases `STAFF_AVATAR` if the staff member has 0 work logs; otherwise archives via soft-delete (`deletedAt` + `isOnline=false`) to preserve historical financial work logs and daily closing reports."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "17. Staff Earnings, Walk-In Logs & Shop Close",
+      "description": "Walk-in work log recording with immutable commission snapshots, audit voiding, timezone-aware staff earnings breakdowns, and Shop Close Daily Summary reports.",
+      "item": [
+        {
+          "name": "Owner — Log Walk-In Work",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Creates walk-in work log with commission snapshot and captures workLogId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"commissionPercent\");",
+                  "  pm.expect(json).to.have.property(\"commissionAmount\");",
+                  "  pm.expect(json.status).to.eql(\"COMPLETED\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"workLogId\", json.id); if (pm.environment.name) pm.environment.set(\"workLogId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}/work-logs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}",
+                "work-logs"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Records a completed walk-in job with an immutable commission snapshot (`earningTypeSnapshot`, `commissionPercent`, `commissionAmount`). Supply one of `serviceId` (auto-defaults to branch effective price), `dealId` (auto-defaults to deal `discountedPrice`), or `customServiceName` (`amount` required). Optional fields: `amount`, `commissionPercentOverride`, `performedAt`. Auto-captures `workLogId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"serviceId\": \"{{serviceId}}\",\n  \"paymentMethod\": \"CASH\",\n  \"customerName\": \"Hina Tariq\",\n  \"customerPhone\": \"0321 5556677\",\n  \"notes\": \"Walk-in keratin blowout\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Get Staff Earnings & Work History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns timezone-aware staff earnings summary and paginated records\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"earnings\");",
+                  "  pm.expect(json.earnings).to.have.all.keys(\"totalEarnings\", \"baseSalary\", \"commissionEarned\", \"grossRevenue\", \"completedCount\", \"avgPerJob\");",
+                  "  pm.expect(json).to.have.property(\"statusCounts\");",
+                  "  pm.expect(json.records).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}/earnings?period=this_month&recordStatus=all&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}",
+                "earnings"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "this_month",
+                  "description": "this_month | this_week | today | all_time (ignored if from/to passed)"
+                },
+                {
+                  "key": "recordStatus",
+                  "value": "all",
+                  "description": "all | completed | voided"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "from",
+                  "value": "2026-05-01",
+                  "disabled": true,
+                  "description": "Custom start YYYY-MM-DD (inclusive)"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-05-31",
+                  "disabled": true,
+                  "description": "Custom end YYYY-MM-DD (inclusive)"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns timezone-aware earnings totals (excluding voided jobs) and paginated work log history for a staff member (also accessible for soft-deleted ex-staff for historical accounting)."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Void Work Log",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Voids work log with audit reason\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql(\"VOIDED\");",
+                  "  pm.expect(json).to.have.property(\"voidReason\");",
+                  "  pm.expect(json).to.have.property(\"voidedAt\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/work-logs/{{workLogId}}/void",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "work-logs",
+                "{{workLogId}}",
+                "void"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Marks a completed work log as `VOIDED` with a mandatory audit `reason` (min 3 chars). Excluded from earnings & Shop Close totals; double-voiding returns `400 WORK_LOG_ALREADY_VOIDED`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Duplicate walk-in entry recorded by mistake\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Get Branch Shop Close Daily Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns timezone-aware daily closing totals and per-staff breakdown\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"date\");",
+                  "  pm.expect(json).to.have.property(\"totals\");",
+                  "  pm.expect(json.totals).to.have.all.keys(\"totalJobs\", \"totalRevenue\", \"cashTotal\", \"cardTotal\", \"onlineTotal\", \"bankTransferTotal\", \"totalStaffCommissionPayable\", \"netOwnerRevenue\");",
+                  "  pm.expect(json.staffBreakdown).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/branches/{{branchId}}/daily-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "branches",
+                "{{branchId}}",
+                "daily-summary"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "2026-05-01",
+                  "disabled": true,
+                  "description": "Optional local calendar date (YYYY-MM-DD in branch timezone). Defaults to today."
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Timezone-aware Shop Close Daily Summary for a branch: total jobs, gross revenue, payment-method split (`CASH`, `CARD`, `ONLINE`, `BANK_TRANSFER`), total staff commission payable, `netOwnerRevenue`, and per-staff breakdown (preserving soft-deleted ex-staff who worked that day)."
           },
           "response": []
         }

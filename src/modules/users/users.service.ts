@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Gender, Role, SocialProvider, User, UserStatus } from '@prisma/client';
+import { Gender, ReviewStatus, Role, SocialProvider, User, UserStatus } from '@prisma/client';
 import { CURRENT_TERMS_VERSION } from '../../common/constants/legal';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
@@ -88,21 +88,86 @@ export class UsersService {
 
   async deleteAccount(id: string): Promise<{ mediaKeys: string[] }> {
     const result = await this.prisma.$transaction(async (tx) => {
-      const [assets, sessions] = await Promise.all([
-        tx.mediaAsset.findMany({
-          where: { ownerId: id },
-          select: { key: true },
-        }),
-        tx.session.findMany({
-          where: { userId: id },
-          select: { id: true },
-        }),
-      ]);
+      const [assets, sessions, likedPosts, savedPosts, reportedPosts, authoredReviews] =
+        await Promise.all([
+          tx.mediaAsset.findMany({
+            where: { ownerId: id },
+            select: { key: true },
+          }),
+          tx.session.findMany({
+            where: { userId: id },
+            select: { id: true },
+          }),
+          tx.postLike.findMany({
+            where: { userId: id },
+            select: { postId: true },
+          }),
+          tx.postSave.findMany({
+            where: { userId: id },
+            select: { postId: true },
+          }),
+          tx.postReport.findMany({
+            where: { reporterId: id },
+            select: { postId: true },
+          }),
+          tx.review.findMany({
+            where: { authorId: id },
+            select: { branchId: true },
+          }),
+        ]);
+
+      // Decrement denormalized post engagement counters before cascading user deletion
+      const likedPostIds = likedPosts.map((row) => row.postId);
+      if (likedPostIds.length) {
+        await tx.post.updateMany({
+          where: { id: { in: likedPostIds }, likesCount: { gt: 0 } },
+          data: { likesCount: { decrement: 1 } },
+        });
+      }
+
+      const savedPostIds = savedPosts.map((row) => row.postId);
+      if (savedPostIds.length) {
+        await tx.post.updateMany({
+          where: { id: { in: savedPostIds }, savesCount: { gt: 0 } },
+          data: { savesCount: { decrement: 1 } },
+        });
+      }
+
+      const reportedPostIds = reportedPosts.map((row) => row.postId);
+      if (reportedPostIds.length) {
+        await tx.post.updateMany({
+          where: { id: { in: reportedPostIds }, reportsCount: { gt: 0 } },
+          data: { reportsCount: { decrement: 1 } },
+        });
+      }
+
+      // Delete authored reviews and recompute ratingAvg / reviewsCount on affected branches
+      const reviewedBranchIds = [...new Set(authoredReviews.map((row) => row.branchId))];
+      if (reviewedBranchIds.length) {
+        await tx.review.deleteMany({ where: { authorId: id } });
+        for (const branchId of reviewedBranchIds) {
+          const agg = await tx.review.aggregate({
+            where: { branchId, status: ReviewStatus.PUBLISHED },
+            _avg: { rating: true },
+            _count: { _all: true },
+          });
+          await tx.branch.update({
+            where: { id: branchId },
+            data: {
+              reviewsCount: agg._count._all,
+              ratingAvg: agg._avg.rating ? Math.round(agg._avg.rating * 100) / 100 : 0,
+            },
+          });
+        }
+      }
 
       // Detach user avatar first so MediaAsset deletion has no pointer
       await tx.user.update({ where: { id }, data: { avatarId: null } });
 
-      // Delete Brand (if owner) first so Branch -> BranchImage rows are removed before MediaAsset
+      // Delete authored posts first so PostMedia rows do not block MediaAsset deletion
+      await tx.post.deleteMany({ where: { authorId: id } });
+
+      // Delete Brand (if owner) first so Branch / Service / Deal / BranchImage / Post rows are removed before MediaAsset
       await tx.brand.deleteMany({ where: { ownerId: id } });
 
       // Delete remaining media assets, sessions, social links, and user

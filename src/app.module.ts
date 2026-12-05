@@ -8,11 +8,16 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { validateEnv } from './config/env.validation';
 import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
+import { CategoriesModule } from './modules/categories/categories.module';
 import { HealthModule } from './modules/health/health.module';
 import { LocationsModule } from './modules/locations/locations.module';
 import { MailModule } from './modules/mail/mail.module';
 import { MediaModule } from './modules/media/media.module';
 import { OwnerModule } from './modules/owner/owner.module';
+import { PostsModule } from './modules/posts/posts.module';
+import { SalonsModule } from './modules/salons/salons.module';
+import { StaffModule } from './modules/staff/staff.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisThrottlerStorage } from './redis/redis-throttler.storage';
@@ -33,9 +38,14 @@ import { RedisModule } from './redis/redis.module';
     UsersModule,
     MailModule,
     LocationsModule,
+    CategoriesModule,
     MediaModule,
     AuthModule,
     OwnerModule,
+    CatalogModule,
+    SalonsModule,
+    StaffModule,
+    PostsModule,
     AdminModule,
     HealthModule,
   ],
