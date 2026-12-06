@@ -50,6 +50,8 @@ export function buildPublicStaffSelect(branchId: string) {
     id: true,
     fullName: true,
     title: true,
+    ratingAvg: true,
+    reviewsCount: true,
     avatar: { select: { key: true } },
     services: {
       where: {
@@ -128,6 +130,8 @@ export function mapOwnerStaff(staff: StaffWithDetails) {
     earningType: staff.earningType,
     baseSalary: staff.baseSalary,
     defaultCommissionPercent: staff.defaultCommissionPercent,
+    ratingAvg: Number(staff.ratingAvg),
+    reviewsCount: staff.reviewsCount,
     currency: staff.branch.currency,
     isOnline: staff.isOnline,
     isArchived: staff.deletedAt !== null,
@@ -249,7 +253,10 @@ export function mapBookingToEarningsRecord(booking: StaffBookingRecordInput) {
   };
 }
 
-export function mapPublicStaff(staff: PublicStaffRow) {
+export function mapPublicStaff(
+  staff: PublicStaffRow,
+  extra?: { completedBookingsCount?: number; ratingAvg?: number },
+) {
   const services = staff.services.map((assignment) => ({
     serviceId: assignment.service.id,
     name: assignment.service.name,
@@ -265,6 +272,8 @@ export function mapPublicStaff(staff: PublicStaffRow) {
     fullName: staff.fullName,
     title: staff.title,
     avatarUrl: staff.avatar ? mediaUrl(staff.avatar.key) : null,
+    completedBookingsCount: extra?.completedBookingsCount ?? 0,
+    ratingAvg: extra?.ratingAvg ?? 0,
     specialties,
     services,
   };

@@ -504,6 +504,8 @@ export class OwnerService {
       type: b.type,
       timezone: b.timezone,
       status: b.status,
+      isFeatured: b.isFeatured,
+      autoConfirmBookings: b.autoConfirmBookings,
       rejectionReason: b.rejectionReason,
       coverImageUrl: b.images[0]?.media ? mediaUrl(b.images[0].media.key) : null,
       hours: this.formatBranchHours(b.hours),
@@ -547,6 +549,8 @@ export class OwnerService {
       type: full.type,
       timezone: full.timezone,
       status: full.status,
+      isFeatured: full.isFeatured,
+      autoConfirmBookings: full.autoConfirmBookings,
       rejectionReason: full.rejectionReason,
       images: full.images.map((img) => ({
         id: img.media.id,
@@ -643,6 +647,8 @@ export class OwnerService {
         timezone: b.timezone,
         currency: b.currency.trim(),
         status: b.status,
+        isFeatured: b.isFeatured,
+        autoConfirmBookings: b.autoConfirmBookings,
         rejectionReason: b.rejectionReason,
         ratingAvg: b.ratingAvg,
         reviewsCount: b.reviewsCount,
@@ -855,6 +861,9 @@ export class OwnerService {
           ...(dto.type !== undefined ? { type: dto.type } : {}),
           ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
           ...(dto.currency !== undefined ? { currency: dto.currency } : {}),
+          ...(dto.autoConfirmBookings !== undefined
+            ? { autoConfirmBookings: dto.autoConfirmBookings }
+            : {}),
         },
         include: {
           brand: { select: { id: true, name: true } },
@@ -884,6 +893,8 @@ export class OwnerService {
       type: updated.type,
       timezone: updated.timezone,
       currency: updated.currency.trim(),
+      isFeatured: updated.isFeatured,
+      autoConfirmBookings: updated.autoConfirmBookings,
       status: updated.status,
       images: updated.images.map((img) => ({
         id: img.media.id,

@@ -24,8 +24,10 @@ import {
   formatDealSummary,
 } from '../catalog/catalog.util';
 import { ExploreSalonsQueryDto } from './dto/explore-salons-query.dto';
+import { ListBranchCatalogQueryDto } from './dto/list-branch-catalog-query.dto';
 import { ListBranchDealsQueryDto } from './dto/list-branch-deals-query.dto';
 import { ListBranchServicesQueryDto } from './dto/list-branch-services-query.dto';
+import { ListSavedSalonsQueryDto } from './dto/list-saved-salons-query.dto';
 import { computeBoundingBox, GeoBoundingBox, haversineDistanceKm } from './geo.util';
 
 const MARKET_INSIGHTS_TTL_SECONDS = 60;
@@ -150,7 +152,20 @@ export class SalonsService {
       andFilters.push({
         OR: [
           { name: { contains: query.search, mode: 'insensitive' } },
+          { addressLine: { contains: query.search, mode: 'insensitive' } },
           { brand: { name: { contains: query.search, mode: 'insensitive' } } },
+          {
+            staffMembers: {
+              some: {
+                deletedAt: null,
+                isOnline: true,
+                OR: [
+                  { fullName: { contains: query.search, mode: 'insensitive' } },
+                  { title: { contains: query.search, mode: 'insensitive' } },
+                ],
+              },
+            },
+          },
           {
             brand: {
               services: {
@@ -190,6 +205,7 @@ export class SalonsService {
       status: BranchStatus.APPROVED,
       ...(query.cityId ? { cityId: query.cityId } : {}),
       ...(query.type ? { type: query.type } : {}),
+      ...(query.featuredOnly ? { isFeatured: true } : {}),
       ...(bbox
         ? {
             latitude: { gte: bbox.minLat, lte: bbox.maxLat },
@@ -220,8 +236,10 @@ export class SalonsService {
           id: true,
           brandId: true,
           name: true,
+          addressLine: true,
           latitude: true,
           longitude: true,
+          isFeatured: true,
           ratingAvg: true,
           reviewsCount: true,
           createdAt: true,
@@ -254,6 +272,12 @@ export class SalonsService {
       }
 
       withinRadius.sort((a, b) => {
+        if (effectiveSort === 'featured') {
+          if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+          if (b.ratingAvg !== a.ratingAvg) return b.ratingAvg - a.ratingAvg;
+          if (b.reviewsCount !== a.reviewsCount) return b.reviewsCount - a.reviewsCount;
+          return a.distanceKm - b.distanceKm;
+        }
         if (effectiveSort === 'nearest') {
           if (a.distanceKm !== b.distanceKm) return a.distanceKm - b.distanceKm;
           if (b.ratingAvg !== a.ratingAvg) return b.ratingAvg - a.ratingAvg;
@@ -289,9 +313,11 @@ export class SalonsService {
       }
     } else {
       const orderBy: Prisma.BranchOrderByWithRelationInput[] =
-        effectiveSort === 'popular'
-          ? [{ reviewsCount: 'desc' }, { ratingAvg: 'desc' }, { createdAt: 'desc' }]
-          : [{ ratingAvg: 'desc' }, { reviewsCount: 'desc' }, { createdAt: 'desc' }];
+        effectiveSort === 'featured'
+          ? [{ isFeatured: 'desc' }, { ratingAvg: 'desc' }, { reviewsCount: 'desc' }, { createdAt: 'desc' }]
+          : effectiveSort === 'popular'
+            ? [{ reviewsCount: 'desc' }, { ratingAvg: 'desc' }, { createdAt: 'desc' }]
+            : [{ ratingAvg: 'desc' }, { reviewsCount: 'desc' }, { createdAt: 'desc' }];
 
       if (needsOverrideCheck) {
         const candidates = await this.prisma.branch.findMany({
@@ -301,6 +327,7 @@ export class SalonsService {
             id: true,
             brandId: true,
             name: true,
+            addressLine: true,
             brand: { select: { name: true } },
             serviceOverrides: {
               where: { isAvailable: false },
@@ -346,9 +373,10 @@ export class SalonsService {
       }
     }
 
-    // Batch-fetch services & deals for all brands on this page (zero N+1)
+    // Batch-fetch services, deals & saved status for all brands/branches on this page (zero N+1)
     const uniqueBrandIds = [...new Set(orderedBranches.map((b) => b.brandId))];
-    const [brandServices, brandDeals, marketInsights] = await Promise.all([
+    const pageBranchIds = orderedBranches.map((b) => b.id);
+    const [brandServices, brandDeals, savedSalonRows, marketInsights] = await Promise.all([
       uniqueBrandIds.length
         ? this.prisma.service.findMany({
             where: { brandId: { in: uniqueBrandIds }, isActive: true },
@@ -376,8 +404,19 @@ export class SalonsService {
             },
           })
         : Promise.resolve([]),
+      viewer && pageBranchIds.length > 0
+        ? this.prisma.savedSalon.findMany({
+            where: {
+              userId: viewer.id,
+              branchId: { in: pageBranchIds },
+            },
+            select: { branchId: true },
+          })
+        : Promise.resolve([]),
       insightsPromise,
     ]);
+
+    const savedBranchIds = new Set(savedSalonRows.map((row) => row.branchId));
 
     const servicesByBrand = new Map<string, Array<{ id: string; name: string }>>();
     for (const s of brandServices) {
@@ -440,6 +479,9 @@ export class SalonsService {
         logoUrl: branch.brand.logo ? mediaUrl(branch.brand.logo.key) : null,
         ratingAvg: branch.ratingAvg,
         reviewsCount: branch.reviewsCount,
+        isFeatured: branch.isFeatured,
+        autoConfirmBookings: branch.autoConfirmBookings,
+        isSaved: viewer ? savedBranchIds.has(branch.id) : false,
         activeDealsCount: applicableDeals.length,
         activeServicesCount: availableServices.length,
         featuredPackages,
@@ -456,6 +498,144 @@ export class SalonsService {
       limit: query.limit,
       totalPages: Math.ceil(total / query.limit),
       marketInsights,
+      data,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // POST /api/v1/salons/:branchId/save & GET /api/v1/salons/saved
+  // ---------------------------------------------------------------------------
+
+  async toggleSaveSalon(branchId: string, userId: string) {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: { id: true, status: true },
+    });
+
+    if (!branch || branch.status !== BranchStatus.APPROVED) {
+      throw new NotFoundException({
+        code: 'SALON_NOT_FOUND',
+        message: 'Salon branch not found',
+      });
+    }
+
+    let saved = false;
+    const deleted = await this.prisma.savedSalon.deleteMany({
+      where: { userId, branchId },
+    });
+
+    if (deleted.count > 0) {
+      saved = false;
+    } else {
+      try {
+        await this.prisma.savedSalon.create({
+          data: { userId, branchId },
+        });
+        saved = true;
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          saved = true;
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    const savedSalonsCount = await this.prisma.savedSalon.count({
+      where: {
+        userId,
+        branch: { status: BranchStatus.APPROVED },
+      },
+    });
+
+    return {
+      branchId,
+      saved,
+      savedSalonsCount,
+    };
+  }
+
+  async listSavedSalons(userId: string, query: ListSavedSalonsQueryDto) {
+    const hasLat = query.lat !== undefined;
+    const hasLng = query.lng !== undefined;
+    if (hasLat !== hasLng) {
+      throw new BadRequestException({
+        code: 'INVALID_COORDINATES',
+        message: 'Both lat and lng must be provided together',
+      });
+    }
+    const hasGeo = hasLat && hasLng;
+
+    const where: Prisma.SavedSalonWhereInput = {
+      userId,
+      branch: { status: BranchStatus.APPROVED },
+    };
+
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.savedSalon.count({ where }),
+      this.prisma.savedSalon.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }],
+        skip: query.skip,
+        take: query.limit,
+        include: {
+          branch: {
+            include: {
+              city: { select: { id: true, name: true, province: true } },
+              brand: {
+                select: {
+                  id: true,
+                  name: true,
+                  currency: true,
+                  logo: { select: { key: true } },
+                },
+              },
+              images: {
+                orderBy: { sortOrder: 'asc' },
+                take: 1,
+                include: { media: { select: { key: true } } },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const data = rows.map((row) => {
+      const b = row.branch;
+      const distanceKm =
+        hasGeo && b.latitude !== null && b.longitude !== null
+          ? haversineDistanceKm(query.lat!, query.lng!, b.latitude, b.longitude)
+          : null;
+      const displayName = b.name ? `${b.brand.name} – ${b.name}` : b.brand.name;
+
+      return {
+        branchId: b.id,
+        brandId: b.brandId,
+        brandName: b.brand.name,
+        branchName: b.name,
+        displayName,
+        type: b.type,
+        address: b.addressLine,
+        city: b.city.name,
+        cityId: b.city.id,
+        province: b.city.province,
+        coverImage: b.images[0] ? mediaUrl(b.images[0].media.key) : null,
+        logo: b.brand.logo ? mediaUrl(b.brand.logo.key) : null,
+        ratingAvg: b.ratingAvg,
+        reviewsCount: b.reviewsCount,
+        isFeatured: b.isFeatured,
+        distanceKm,
+        isSaved: true,
+        savedAt: row.createdAt,
+      };
+    });
+
+    return {
+      total,
+      page: query.page,
+      limit: query.limit,
+      totalPages: Math.ceil(total / query.limit),
       data,
     };
   }
@@ -596,6 +776,7 @@ export class SalonsService {
           author: {
             select: { id: true, fullName: true, avatar: { select: { key: true } } },
           },
+          staff: { select: { id: true, fullName: true, title: true } },
           service: { select: { id: true, name: true } },
           deal: { select: { id: true, name: true } },
         },
@@ -604,12 +785,22 @@ export class SalonsService {
     ]);
 
     let likedPostIds = new Set<string>();
-    if (viewer && recentPostsRows.length > 0) {
-      const likes = await this.prisma.postLike.findMany({
-        where: { userId: viewer.id, postId: { in: recentPostsRows.map((p) => p.id) } },
-        select: { postId: true },
-      });
+    let isSaved = false;
+    if (viewer) {
+      const [likes, savedRow] = await Promise.all([
+        recentPostsRows.length > 0
+          ? this.prisma.postLike.findMany({
+              where: { userId: viewer.id, postId: { in: recentPostsRows.map((p) => p.id) } },
+              select: { postId: true },
+            })
+          : Promise.resolve([]),
+        this.prisma.savedSalon.findUnique({
+          where: { userId_branchId: { userId: viewer.id, branchId: branch.id } },
+          select: { id: true },
+        }),
+      ]);
       likedPostIds = new Set(likes.map((l) => l.postId));
+      isSaved = Boolean(savedRow);
     }
 
     const currency = branch.currency || branch.brand.currency;
@@ -700,8 +891,12 @@ export class SalonsService {
 
     const recentReviews = recentReviewsRows.map((r) => ({
       id: r.id,
+      bookingId: r.bookingId,
       rating: r.rating,
       comment: r.comment,
+      staffId: r.staffId,
+      staffRating: r.staffRating,
+      staffComment: r.staffComment,
       isVerifiedBooking: r.isVerifiedBooking,
       ownerReply: r.ownerReply,
       ownerRepliedAt: r.ownerRepliedAt,
@@ -711,11 +906,13 @@ export class SalonsService {
         fullName: r.author.fullName,
         avatarUrl: r.author.avatar ? mediaUrl(r.author.avatar.key) : null,
       },
+      staff: r.staff,
       service: r.service,
       deal: r.deal,
     }));
 
     return {
+      isSaved,
       branch: {
         id: branch.id,
         brandId: branch.brandId,
@@ -735,6 +932,9 @@ export class SalonsService {
         logoUrl: branch.brand.logo ? mediaUrl(branch.brand.logo.key) : null,
         ratingAvg: branch.ratingAvg,
         reviewsCount: branch.reviewsCount,
+        isFeatured: branch.isFeatured,
+        isSaved,
+        autoConfirmBookings: branch.autoConfirmBookings,
         verifiedAt: branch.brand.verifiedAt,
       },
       gallery: branch.images.map((img) => ({
@@ -752,6 +952,273 @@ export class SalonsService {
       timezone: branch.timezone,
       recentReviews,
       totalReviewsCount,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // GET /api/v1/salons/:branchId/catalog (Unified Services & Deals Catalog)
+  // ---------------------------------------------------------------------------
+
+  async getBranchCatalog(branchId: string, query: ListBranchCatalogQueryDto) {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: {
+        id: true,
+        brandId: true,
+        status: true,
+        currency: true,
+        brand: { select: { currency: true } },
+        serviceOverrides: true,
+      },
+    });
+
+    if (!branch || branch.status !== BranchStatus.APPROVED) {
+      throw new NotFoundException({
+        code: 'SALON_NOT_FOUND',
+        message: 'Salon branch not found',
+      });
+    }
+
+    const now = new Date();
+    const currency = (branch.currency || branch.brand.currency).trim();
+    const unavailableIds = branch.serviceOverrides
+      .filter((o) => !o.isAvailable)
+      .map((o) => o.serviceId);
+    const overrideMap = new Map(branch.serviceOverrides.map((o) => [o.serviceId, o]));
+
+    const includeServices = query.type !== 'deals';
+    const includeDeals = query.type !== 'services';
+
+    const serviceSearchFilter: Prisma.ServiceWhereInput = query.search
+      ? {
+          OR: [
+            { name: { contains: query.search, mode: 'insensitive' } },
+            { description: { contains: query.search, mode: 'insensitive' } },
+          ],
+        }
+      : {};
+
+    const dealSearchFilter: Prisma.DealWhereInput = query.search
+      ? {
+          OR: [
+            { name: { contains: query.search, mode: 'insensitive' } },
+            { description: { contains: query.search, mode: 'insensitive' } },
+          ],
+        }
+      : {};
+
+    const fetchServices = () =>
+      this.prisma.service.findMany({
+        where: {
+          brandId: branch.brandId,
+          isActive: true,
+          ...(unavailableIds.length ? { id: { notIn: unavailableIds } } : {}),
+          ...serviceSearchFilter,
+        },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          category: { select: { id: true, name: true, slug: true, icon: true } },
+          subcategory: { select: { id: true, name: true, slug: true, icon: true } },
+          image: { select: { key: true } },
+        },
+      });
+
+    const fetchDeals = () =>
+      this.prisma.deal.findMany({
+        where: {
+          brandId: branch.brandId,
+          ...buildBranchDealWhere(branch.id, now),
+          ...dealSearchFilter,
+        },
+        orderBy: [{ isFeatured: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'desc' }],
+        include: {
+          image: { select: { key: true } },
+          items: {
+            orderBy: { sortOrder: 'asc' },
+            include: {
+              service: {
+                select: {
+                  id: true,
+                  name: true,
+                  price: true,
+                  durationMin: true,
+                  categoryId: true,
+                  subcategoryId: true,
+                  category: { select: { id: true, name: true, slug: true, icon: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+
+    const [serviceRows, dealRows, staffAssignments] = await Promise.all([
+      includeServices
+        ? fetchServices()
+        : Promise.resolve<Awaited<ReturnType<typeof fetchServices>>>([]),
+      includeDeals
+        ? fetchDeals()
+        : Promise.resolve<Awaited<ReturnType<typeof fetchDeals>>>([]),
+      this.prisma.staffService.findMany({
+        where: {
+          staff: {
+            branchId: branch.id,
+            deletedAt: null,
+            isOnline: true,
+          },
+        },
+        orderBy: [{ isSpecialty: 'desc' }, { staff: { fullName: 'asc' } }],
+        select: {
+          serviceId: true,
+          staff: {
+            select: {
+              id: true,
+              fullName: true,
+              title: true,
+              avatar: { select: { key: true } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const stylistByServiceId = new Map<
+      string,
+      { id: string; fullName: string; roleTitle: string; avatarUrl: string | null }
+    >();
+    for (const row of staffAssignments) {
+      if (!stylistByServiceId.has(row.serviceId)) {
+        stylistByServiceId.set(row.serviceId, {
+          id: row.staff.id,
+          fullName: row.staff.fullName,
+          roleTitle: row.staff.title,
+          avatarUrl: row.staff.avatar ? mediaUrl(row.staff.avatar.key) : null,
+        });
+      }
+    }
+
+    // Build categoryCounts across all items matching `type` + `search` BEFORE `categoryId` filter
+    const categoryCountMap = new Map<string, { id: string; name: string; count: number }>();
+    const bumpCategory = (cat: { id: string; name: string } | null | undefined) => {
+      if (!cat) return;
+      const existing = categoryCountMap.get(cat.id);
+      if (existing) existing.count += 1;
+      else categoryCountMap.set(cat.id, { id: cat.id, name: cat.name, count: 1 });
+    };
+
+    for (const s of serviceRows) {
+      bumpCategory(s.category);
+    }
+    for (const d of dealRows) {
+      bumpCategory(d.items[0]?.service.category ?? null);
+    }
+
+    const totalMatchingBeforeCat = serviceRows.length + dealRows.length;
+    const distinctCategoryCounts = [...categoryCountMap.values()].sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      return a.name.localeCompare(b.name);
+    });
+    const categoryCounts: Array<{ id: string | null; name: string; count: number }> = [
+      { id: null, name: 'All', count: totalMatchingBeforeCat },
+      ...distinctCategoryCounts,
+    ];
+
+    const filteredServices = query.categoryId
+      ? serviceRows.filter(
+          (s) => s.categoryId === query.categoryId || s.subcategoryId === query.categoryId,
+        )
+      : serviceRows;
+
+    const filteredDeals = query.categoryId
+      ? dealRows.filter((d) =>
+          d.items.some(
+            (item) =>
+              item.service.categoryId === query.categoryId ||
+              item.service.subcategoryId === query.categoryId,
+          ),
+        )
+      : dealRows;
+
+    const mappedServices = filteredServices.map((s) => {
+      const ov = overrideMap.get(s.id);
+      const effectivePrice = ov?.priceOverride ?? s.price;
+      const effectiveDiscount = ov?.discountPercentOverride ?? s.discountPercent;
+      const effectiveDuration = ov?.durationMinOverride ?? s.durationMin;
+      const finalPrice = computeDiscountedPrice(effectivePrice, effectiveDiscount);
+
+      return {
+        itemType: 'SERVICE' as const,
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        category: s.category,
+        durationMin: effectiveDuration,
+        price: finalPrice,
+        originalPrice: effectivePrice,
+        discountPercent: effectiveDiscount,
+        image: s.image ? mediaUrl(s.image.key) : null,
+        stylistPreview: stylistByServiceId.get(s.id) ?? null,
+        validUntil: null as Date | null,
+      };
+    });
+
+    const mappedDeals = filteredDeals.map((d) => {
+      const dealServices = d.items.map((item) => {
+        const ov = overrideMap.get(item.service.id);
+        return {
+          id: item.service.id,
+          name: item.service.name,
+          price: ov?.priceOverride ?? item.service.price,
+          durationMin: ov?.durationMinOverride ?? item.service.durationMin,
+          category: item.service.category,
+        };
+      });
+
+      const pricing = formatDealSummary(
+        { description: d.description, discountedPrice: d.discountedPrice },
+        dealServices,
+      );
+
+      let stylistPreview: {
+        id: string;
+        fullName: string;
+        roleTitle: string;
+        avatarUrl: string | null;
+      } | null = null;
+      for (const ds of dealServices) {
+        const found = stylistByServiceId.get(ds.id);
+        if (found) {
+          stylistPreview = found;
+          break;
+        }
+      }
+
+      return {
+        itemType: 'DEAL' as const,
+        id: d.id,
+        name: d.name,
+        description: pricing.description,
+        category: dealServices[0]?.category ?? null,
+        durationMin: pricing.totalDurationMin > 0 ? pricing.totalDurationMin : 30,
+        price: pricing.discountedPrice,
+        originalPrice: pricing.originalPrice,
+        discountPercent: pricing.savingsPercent,
+        image: d.image ? mediaUrl(d.image.key) : null,
+        stylistPreview,
+        validUntil: d.endsAt,
+      };
+    });
+
+    const items = [...mappedServices, ...mappedDeals];
+
+    return {
+      branchId: branch.id,
+      currency,
+      totalItems: items.length,
+      servicesCount: mappedServices.length,
+      dealsCount: mappedDeals.length,
+      categoryCounts,
+      items,
     };
   }
 
@@ -1041,6 +1508,7 @@ export class SalonsService {
       id: string;
       brandId: string;
       name: string | null;
+      addressLine: string;
       brand: { name: string };
       serviceOverrides: Array<{ serviceId: string }>;
     },
@@ -1060,17 +1528,19 @@ export class SalonsService {
     const affectedBrandIds = [...new Set(affected.map((c) => c.brandId))];
     const searchLower = params.search?.toLowerCase();
 
-    // Only branches whose brand/branch name doesn't already match `search` need service/deal verification
+    // Only branches whose brand/branch name/address doesn't already match `search` need service/deal/staff verification
     const searchVerifyBranches = searchLower
       ? affected.filter(
           (c) =>
             !c.brand.name.toLowerCase().includes(searchLower) &&
-            !(c.name ?? '').toLowerCase().includes(searchLower),
+            !(c.name ?? '').toLowerCase().includes(searchLower) &&
+            !c.addressLine.toLowerCase().includes(searchLower),
         )
       : [];
     const searchVerifyBrandIds = [...new Set(searchVerifyBranches.map((c) => c.brandId))];
+    const searchVerifyBranchIds = searchVerifyBranches.map((c) => c.id);
 
-    const [categoryServices, searchServices, searchDeals] = await Promise.all([
+    const [categoryServices, searchServices, searchDeals, searchStaffBranches] = await Promise.all([
       params.categoryId
         ? this.prisma.service.findMany({
             where: {
@@ -1107,6 +1577,20 @@ export class SalonsService {
             },
           })
         : Promise.resolve([]),
+      params.search && searchVerifyBranchIds.length > 0
+        ? this.prisma.staff.findMany({
+            where: {
+              branchId: { in: searchVerifyBranchIds },
+              deletedAt: null,
+              isOnline: true,
+              OR: [
+                { fullName: { contains: params.search, mode: 'insensitive' } },
+                { title: { contains: params.search, mode: 'insensitive' } },
+              ],
+            },
+            select: { branchId: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     const categoryServiceIdsByBrand = new Map<string, string[]>();
@@ -1130,6 +1614,8 @@ export class SalonsService {
       else searchDealsByBrand.set(d.brandId, [d]);
     }
 
+    const staffMatchedBranchIds = new Set(searchStaffBranches.map((s) => s.branchId));
+
     return candidates.filter((branch) => {
       if (branch.serviceOverrides.length === 0) return true;
       const unavailableIds = new Set(branch.serviceOverrides.map((o) => o.serviceId));
@@ -1143,11 +1629,13 @@ export class SalonsService {
       }
 
       if (searchLower) {
-        const nameMatches =
+        const nameOrAddressMatches =
           branch.brand.name.toLowerCase().includes(searchLower) ||
-          (branch.name ?? '').toLowerCase().includes(searchLower);
+          (branch.name ?? '').toLowerCase().includes(searchLower) ||
+          branch.addressLine.toLowerCase().includes(searchLower) ||
+          staffMatchedBranchIds.has(branch.id);
 
-        if (!nameMatches) {
+        if (!nameOrAddressMatches) {
           const applicableDealMatches = (searchDealsByBrand.get(branch.brandId) ?? []).some(
             (d) =>
               d.branches.length === 0 || d.branches.some((db) => db.branchId === branch.id),

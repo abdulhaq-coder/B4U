@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b4u-api-collection-v1-2026",
     "name": "Beauty4U Salon & Parlour API (v1)",
-    "description": "Complete, self-contained Postman Collection v2.1 for Beauty4U Salon & Parlour Booking Backend (108/108 API routes — 118 requests across 22 folders).\n\n### 1-Click Import & Usage\nImport this single JSON file into Postman — all Collection Variables are pre-configured with `baseUrl = https://api.dev.beautie4u.com/api/v1`.\n\n### Environments (edit `baseUrl` or import from `postman/`)\n- **Local:** `http://localhost:3000/api/v1`\n- **Dev (default):** `https://api.dev.beautie4u.com/api/v1`\n- **Staging:** `https://api.staging.beautie4u.com/api/v1`\n- **Production:** `https://api.beautie4u.com/api/v1`\n\n### Auto-Captured Variables\nAutomated test scripts save `cityId`, `accessToken`, `refreshToken`, `ownerAccessToken`, `ownerRefreshToken`, `adminAccessToken`, `adminRefreshToken`, `challengeToken`, `avatarMediaId`, `brandLogoMediaId`, `branchMediaId`, `brandId`, `branchId`, `categoryId`, `subcategoryId`, `adminCategoryId`, `postImageMediaId`, `videoMediaId`, `videoThumbnailId`, `videoUploadUrl`, `postId`, `serviceMediaId`, `dealMediaId`, `serviceId`, `dealId`, `reviewId`, `staffAvatarMediaId`, `staffId`, `workLogId`, `bookingId`, `walkInBookingId`, `notificationId`, and `slotStartTime`.\n\n> Security Note: Zero real passwords or secrets are included. Replace placeholder values (`<customer_password>`, `<owner_password>`, `<admin_email>`, `<admin_password>`) in Collection Variables or an Environment before running Auth flows.",
+    "description": "Complete, self-contained Postman Collection v2.1 for Beauty4U Salon & Parlour Booking Backend (150/150 API routes — 160 requests across 30 folders).\n\n### 1-Click Import & Usage\nImport this single JSON file into Postman — all Collection Variables are pre-configured with `baseUrl = https://api.dev.beautie4u.com/api/v1`.\n\n### Environments (edit `baseUrl` or import from `postman/`)\n- **Local:** `http://localhost:3000/api/v1`\n- **Dev (default):** `https://api.dev.beautie4u.com/api/v1`\n- **Staging:** `https://api.staging.beautie4u.com/api/v1`\n- **Production:** `https://api.beautie4u.com/api/v1`\n\n### Auto-Captured Variables\nAutomated test scripts save `cityId`, `accessToken`, `refreshToken`, `ownerAccessToken`, `ownerRefreshToken`, `adminAccessToken`, `adminRefreshToken`, `challengeToken`, `avatarMediaId`, `brandLogoMediaId`, `branchMediaId`, `brandId`, `branchId`, `categoryId`, `subcategoryId`, `adminCategoryId`, `postImageMediaId`, `videoMediaId`, `videoThumbnailId`, `videoUploadUrl`, `postId`, `serviceMediaId`, `dealMediaId`, `serviceId`, `dealId`, `reviewId`, `bookingReviewId`, `staffAvatarMediaId`, `staffId`, `workLogId`, `bookingId`, `walkInBookingId`, `notificationId`, `holidayId`, `timeOffId`, `clientId`, `promoId`, `expenseId`, and `slotStartTime`.\n\n> Security Note: Zero real passwords or secrets are included. Replace placeholder values (`<customer_password>`, `<owner_password>`, `<admin_email>`, `<admin_password>`) in Collection Variables or an Environment before running Auth flows.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -270,6 +270,36 @@
     {
       "key": "legalSlug",
       "value": "privacy-policy",
+      "type": "default"
+    },
+    {
+      "key": "calendarMonth",
+      "value": "2026-12",
+      "type": "default"
+    },
+    {
+      "key": "viewerLat",
+      "value": "24.8607",
+      "type": "default"
+    },
+    {
+      "key": "viewerLng",
+      "value": "67.0011",
+      "type": "default"
+    },
+    {
+      "key": "rescheduleDate",
+      "value": "2026-12-22",
+      "type": "default"
+    },
+    {
+      "key": "rescheduleStartTime",
+      "value": "15:30",
+      "type": "default"
+    },
+    {
+      "key": "bookingReviewId",
+      "value": "",
       "type": "default"
     }
   ],
@@ -3282,6 +3312,62 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Mark / Unmark Branch as Featured",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Returns branchId and isFeatured boolean\", () => {",
+                  "  pm.expect(json.branchId).to.be.a(\"string\");",
+                  "  pm.expect(json.isFeatured).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isFeatured\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/admin/branches/{{branchId}}/featured",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "branches",
+                "{{branchId}}",
+                "featured"
+              ]
+            },
+            "description": "Marks or unmarks a salon branch as Featured in discovery feeds (Admin only)."
+          },
+          "response": []
         }
       ]
     },
@@ -3914,7 +4000,7 @@
       "description": "Public/optional-auth Explore feed (all, trending, my), single post view tracking, likes, bookmarks (saves), and UGC reporting.",
       "item": [
         {
-          "name": "Explore Feed (all / trending / my)",
+          "name": "Explore Feed (all / discover / trending / my)",
           "event": [
             {
               "listen": "test",
@@ -3997,13 +4083,31 @@
                   "key": "dealId",
                   "value": "{{dealId}}",
                   "disabled": true
+                },
+                {
+                  "key": "lat",
+                  "value": "{{viewerLat}}",
+                  "description": "Viewer latitude (-90 to 90). Must be paired with lng.",
+                  "disabled": true
+                },
+                {
+                  "key": "lng",
+                  "value": "{{viewerLng}}",
+                  "description": "Viewer longitude (-180 to 180). Must be paired with lat.",
+                  "disabled": true
+                },
+                {
+                  "key": "radiusKm",
+                  "value": "25",
+                  "description": "Proximity boost radius in km (1-200)",
+                  "disabled": true
                 }
               ]
             },
             "auth": {
               "type": "noauth"
             },
-            "description": "Public Explore feed with optional Bearer auth (add Bearer `{{accessToken}}` or `{{ownerAccessToken}}` to enrich viewer flags or query `tab=my` as Owner). Supports `tab=all|trending|my` and category/branch/city/serviceId/dealId/search filters."
+            "description": "Smart Explore & Discover Feed. Supports tab=all|discover|trending|my, proximity scoring (lat, lng, radiusKm), and per-salon anti-spam diversity cap (<=2 per salon per page, zero consecutive same-branch posts)."
           },
           "response": []
         },
@@ -5096,13 +5200,15 @@
                 },
                 {
                   "key": "lat",
-                  "value": "24.8138",
-                  "disabled": true
+                  "value": "{{viewerLat}}",
+                  "disabled": true,
+                  "description": "Viewer latitude (pair with lng)"
                 },
                 {
                   "key": "lng",
-                  "value": "67.0300",
-                  "disabled": true
+                  "value": "{{viewerLng}}",
+                  "disabled": true,
+                  "description": "Viewer longitude (pair with lat)"
                 },
                 {
                   "key": "radiusKm",
@@ -5132,16 +5238,24 @@
                 {
                   "key": "search",
                   "value": "bridal",
-                  "disabled": true
+                  "disabled": true,
+                  "description": "Case-insensitive search across brand name, branch name, address, active service/deal names, and online stylist fullName or title"
                 },
                 {
                   "key": "sort",
-                  "value": "nearest",
-                  "disabled": true
+                  "value": "featured",
+                  "disabled": true,
+                  "description": "Sort order: nearest | rating | popular | featured"
                 },
                 {
                   "key": "excludeOwn",
                   "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "featuredOnly",
+                  "value": "true",
+                  "description": "Return only Admin-featured salons",
                   "disabled": true
                 }
               ]
@@ -5149,7 +5263,7 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "Public nearby salon discovery with geo-bounding-box + Haversine distance sorting, rich cards (featuredPackages, servicesOffered), and Redis-cached `marketInsights`. Add optional Bearer `{{ownerAccessToken}}` when using `excludeOwn=true`."
+            "description": "Public nearby salon discovery with geo-bounding-box + Haversine distance sorting, rich cards (`isSaved`, `isFeatured`, `autoConfirmBookings`, `featuredPackages`, `servicesOffered`), stylist fullName/title search, and Redis-cached `marketInsights`. Add optional Bearer `{{accessToken}}` for `isSaved` state or `{{ownerAccessToken}}` when using `excludeOwn=true`."
           },
           "response": []
         },
@@ -5197,6 +5311,64 @@
               "type": "noauth"
             },
             "description": "Returns complete salon profile: branch details, gallery, servicesPreview (with branch overrides), dealsPreview, recentPosts, openingHours, and recentReviews. Optional Bearer auth allows Owner/Admin to preview DRAFT branches and populates `viewer.isLiked`."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Unified Branch Catalog (Services & Deals)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Returns categoryCounts and items\", () => {",
+                  "  pm.expect(json.categoryCounts).to.be.an(\"array\");",
+                  "  pm.expect(json.items).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/catalog?type=all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "catalog"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "all",
+                  "description": "all | services | deals"
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "description": "Optional category UUID",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "description": "Case-insensitive search",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Unified Services & Deals catalog for an approved salon branch with category counts, branch price/duration overrides, and stylist previews."
           },
           "response": []
         },
@@ -5329,7 +5501,7 @@
           "response": []
         },
         {
-          "name": "List Branch Online Staff (Public Picker)",
+          "name": "List Branch Online Staff (Our Artists & Multi-Service Picker)",
           "event": [
             {
               "listen": "test",
@@ -5377,6 +5549,24 @@
                   "value": "{{serviceId}}",
                   "disabled": true,
                   "description": "Optional Service ID to filter staff who perform this service"
+                },
+                {
+                  "key": "serviceIds",
+                  "value": "{{serviceId}}",
+                  "description": "Comma-separated service UUIDs — returns staff covering ALL requested services",
+                  "disabled": true
+                },
+                {
+                  "key": "dealId",
+                  "value": "{{dealId}}",
+                  "description": "Optional Deal UUID (validates deal is active for this branch)",
+                  "disabled": true
+                },
+                {
+                  "key": "roleTitle",
+                  "value": "Master Colorist",
+                  "description": "Case-insensitive exact role/title filter",
+                  "disabled": true
                 }
               ]
             },
@@ -5581,10 +5771,10 @@
                 }
               ]
             },
-            "description": "Updates your own review (`rating`, `comment`, optional `serviceId`/`dealId` or `null` to clear) and atomically recomputes branch rating summary.",
+            "description": "Updates your own review (`rating`, `comment`, optional `serviceId`/`dealId` or `null` to clear, and optional `staffRating`/`staffComment` on booking reviews) and atomically recomputes BOTH branch and staff rating averages.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Updated client story: consistently great hospitality and flawless styling!\"\n}"
+              "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Updated client story: consistently great hospitality and flawless styling!\",\n  \"staffRating\": 5,\n  \"staffComment\": \"Updated stylist praise: super attentive and skilled!\"\n}"
             }
           },
           "response": []
@@ -6470,7 +6660,7 @@
             "description": "Updates branch name, phone (normalized to E.164), addressLine, cityId, GPS coordinates (latitude + longitude pair required together or both null), type, IANA timezone, currency, and ordered 1..10 BRANCH_IMAGE gallery (`imageIds[0]` = cover). Allowed for DRAFT, REJECTED, and APPROVED branches (409 for PENDING_APPROVAL/SUSPENDED).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"DHA Phase 6 Flagship\",\n  \"phone\": \"0300 9876543\",\n  \"addressLine\": \"Plot 14-C, Bukhari Commercial, DHA Phase 6\",\n  \"cityId\": \"{{cityId}}\",\n  \"latitude\": 24.8012,\n  \"longitude\": 67.0589,\n  \"type\": \"UNISEX\",\n  \"timezone\": \"Asia/Karachi\",\n  \"currency\": \"PKR\",\n  \"imageIds\": [\n    \"{{branchMediaId}}\"\n  ]\n}"
+              "raw": "{\n  \"name\": \"DHA Phase 6 Flagship\",\n  \"phone\": \"0300 9876543\",\n  \"addressLine\": \"Plot 14-C, Bukhari Commercial, DHA Phase 6\",\n  \"cityId\": \"{{cityId}}\",\n  \"latitude\": 24.8012,\n  \"longitude\": 67.0589,\n  \"type\": \"UNISEX\",\n  \"timezone\": \"Asia/Karachi\",\n  \"currency\": \"PKR\",\n  \"imageIds\": [\n    \"{{branchMediaId}}\"\n  ],\n  \"autoConfirmBookings\": false\n}"
             }
           },
           "response": []
@@ -6481,6 +6671,74 @@
       "name": "19. Public Slot Availability & Customer Bookings",
       "description": "Real-time branch slot availability engine plus Customer app booking creation (PostgreSQL row-locked double-booking prevention), listing, receipt detail, and customer cancellation.",
       "item": [
+        {
+          "name": "Public — Get Month Availability Calendar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200 OK\", () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test(\"Returns month days with status and availableSlotsCount\", () => {",
+                  "  pm.expect(json.days).to.be.an(\"array\");",
+                  "  pm.expect(json.durationMin).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/availability-calendar?month={{calendarMonth}}&serviceIds={{serviceId}}&slotIntervalMin=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "availability-calendar"
+              ],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{calendarMonth}}",
+                  "description": "YYYY-MM (defaults to current month in branch TZ)"
+                },
+                {
+                  "key": "serviceIds",
+                  "value": "{{serviceId}}",
+                  "description": "Comma-separated service UUIDs"
+                },
+                {
+                  "key": "dealId",
+                  "value": "{{dealId}}",
+                  "description": "Optional Deal UUID (can combine with serviceIds)",
+                  "disabled": true
+                },
+                {
+                  "key": "staffId",
+                  "value": "{{staffId}}",
+                  "description": "Optional specific Staff UUID",
+                  "disabled": true
+                },
+                {
+                  "key": "slotIntervalMin",
+                  "value": "30",
+                  "description": "15 | 30 | 60"
+                }
+              ]
+            },
+            "description": "Single-pass month-view availability calendar returning PAST, CLOSED, HOLIDAY, FULLY_BOOKED, or AVAILABLE with availableSlotsCount for each day."
+          },
+          "response": []
+        },
         {
           "name": "Public — Get Available Booking Slots",
           "event": [
@@ -6534,18 +6792,24 @@
                   "key": "dealId",
                   "value": "{{dealId}}",
                   "disabled": true,
-                  "description": "Optional Deal UUID"
+                  "description": "Optional Deal UUID (can be combined with serviceIds for combo duration)"
                 },
                 {
                   "key": "staffId",
                   "value": "{{staffId}}",
                   "disabled": true,
-                  "description": "Optional Staff UUID"
+                  "description": "Optional specific Staff UUID (omit for Any Staff pool)"
                 },
                 {
                   "key": "slotIntervalMin",
                   "value": "30",
                   "description": "Slot step granularity (15, 30, or 60)"
+                },
+                {
+                  "key": "includeUnavailable",
+                  "value": "false",
+                  "description": "When true, includes booked slots with available: false",
+                  "disabled": true
                 }
               ]
             },
@@ -6609,7 +6873,7 @@
                 }
               ]
             },
-            "description": "Creates a PENDING customer booking request with PostgreSQL `SELECT ... FOR UPDATE` row-locked double-booking prevention and notifies the salon owner (`BOOKING_REQUESTED`). Provide `serviceIds` and/or `dealId`; omit `staffId` to auto-assign an available online stylist. Auto-captures `bookingId`.",
+            "description": "Creates a customer booking. Supports serviceIds, dealId, or BOTH (combo booking) + optional promoCode and optional staffId (omit for fair least-loaded Any Staff assignment). Auto-confirms immediately if branch.autoConfirmBookings is enabled.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"serviceIds\": [\n    \"{{serviceId}}\"\n  ],\n  \"staffId\": \"{{staffId}}\",\n  \"date\": \"{{bookingDate}}\",\n  \"startTime\": \"{{slotStartTime}}\",\n  \"paymentMethod\": \"CASH\",\n  \"notes\": \"Please use sulfate-free shampoo.\"\n}"
@@ -6710,10 +6974,13 @@
                   "pm.test(\"Status code is 200\", function () {",
                   "  pm.expect([200]).to.include(pm.response.code);",
                   "});",
-                  "pm.test(\"Returns customer booking detail\", function () {",
+                  "pm.test(\"Returns booking detail with review & reschedule flags\", function () {",
                   "  const json = pm.response.json();",
                   "  pm.expect(json).to.have.property(\"id\");",
-                  "  pm.expect(json).to.have.property(\"items\").that.is.an(\"array\");",
+                  "  pm.expect(json).to.have.property(\"hasReviewed\");",
+                  "  pm.expect(json).to.have.property(\"canReview\");",
+                  "  pm.expect(json).to.have.property(\"review\");",
+                  "  pm.expect(json).to.have.property(\"rescheduleCount\");",
                   "});"
                 ]
               }
@@ -6802,6 +7069,137 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Need to reschedule to next week.\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — Self-Reschedule Booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Reschedules booking and increments rescheduleCount\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json.rescheduleCount).to.be.above(0);",
+                  "  pm.expect(json).to.have.property(\"rescheduledAt\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{bookingId}}/reschedule",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{bookingId}}",
+                "reschedule"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Self-reschedules a `PENDING` or `CONFIRMED` customer booking. Enforces the 2-hour cutoff (`RESCHEDULE_CUTOFF_PASSED`), max 3 self-reschedules (`RESCHEDULE_LIMIT_REACHED`), operating hours, holidays, staff time-off, optional qualified online staff switch with commission recalculation, row-locked double-booking prevention (`SLOT_ALREADY_BOOKED`), and emits `BOOKING_RESCHEDULED` to the salon owner.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{rescheduleDate}}\",\n  \"startTime\": \"{{rescheduleStartTime}}\",\n  \"staffId\": \"{{staffId}}\",\n  \"reason\": \"Need to move my appointment to the afternoon\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — Submit Dual Salon + Stylist Booking Review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Creates verified dual review, updates branch & staff ratings, and captures reviewId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json.isVerifiedBooking).to.eql(true);",
+                  "  pm.expect(json).to.have.property(\"branchRatingAvg\");",
+                  "  pm.expect(json).to.have.property(\"staffRatingAvg\");",
+                  "  if (json.id) {",
+                  "    pm.collectionVariables.set(\"bookingReviewId\", json.id);",
+                  "    pm.collectionVariables.set(\"reviewId\", json.id);",
+                  "    if (pm.environment.name) {",
+                  "      pm.environment.set(\"bookingReviewId\", json.id);",
+                  "      pm.environment.set(\"reviewId\", json.id);",
+                  "    }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{bookingId}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{bookingId}}",
+                "review"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Submits a verified dual Salon + Stylist review for a `COMPLETED` customer booking (1 review per booking; returning customers can review each completed visit). Atomically updates `Branch.ratingAvg`/`reviewsCount` and `Staff.ratingAvg`/`reviewsCount`, and notifies the salon owner (`REVIEW_RECEIVED`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Spotless salon, warm welcome, and right on time!\",\n  \"staffRating\": 5,\n  \"staffComment\": \"Amazing stylist — nailed the exact look effortlessly!\"\n}"
             }
           },
           "response": []
@@ -9799,6 +10197,226 @@
               "mode": "raw",
               "raw": "{\n  \"title\": \"Privacy Policy\",\n  \"version\": \"1.1.0\",\n  \"content\": \"# Beauty4U Privacy Policy\\n\\nUpdated policy details covering user accounts, bookings, and data privacy. Contact support@beautie4u.com for inquiries.\",\n  \"effectiveDate\": \"2026-06-01T00:00:00.000Z\"\n}"
             }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "30. Client Home & Saved Salons",
+      "description": "Client Sprint 2 endpoints: 1-call Client Home aggregator (guest + authenticated) and Saved / Favorite Salons toggle & paginated listing.",
+      "item": [
+        {
+          "name": "Client Home — 1-Call Aggregator (Guest or Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 1000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(1000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns aggregated Client Home payload and captures branchId if empty\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"hasUpcomingBookings\");",
+                  "  pm.expect(json.upcomingBookings).to.be.an(\"array\");",
+                  "  pm.expect(json.featuredSalons).to.be.an(\"array\");",
+                  "  pm.expect(json.nearbySalons).to.be.an(\"array\");",
+                  "  pm.expect(json.popularSalons).to.be.an(\"array\");",
+                  "  pm.expect(json).to.have.property(\"unreadNotificationsCount\");",
+                  "  pm.expect(json).to.have.property(\"savedSalonsCount\");",
+                  "  const firstSalon = json.featuredSalons[0] || json.nearbySalons[0] || json.popularSalons[0];",
+                  "  if (firstSalon && firstSalon.id && !pm.collectionVariables.get(\"branchId\")) {",
+                  "    pm.collectionVariables.set(\"branchId\", firstSalon.id);",
+                  "    if (pm.environment.name) pm.environment.set(\"branchId\", firstSalon.id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/client/home?lat={{viewerLat}}&lng={{viewerLng}}&radiusKm=25&limit=6",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "client",
+                "home"
+              ],
+              "query": [
+                {
+                  "key": "lat",
+                  "value": "{{viewerLat}}",
+                  "description": "Viewer latitude (-90 to 90). Must be paired with lng."
+                },
+                {
+                  "key": "lng",
+                  "value": "{{viewerLng}}",
+                  "description": "Viewer longitude (-180 to 180). Must be paired with lat."
+                },
+                {
+                  "key": "radiusKm",
+                  "value": "25",
+                  "description": "Nearby search radius in km (1..200, default 25)"
+                },
+                {
+                  "key": "cityId",
+                  "value": "{{cityId}}",
+                  "disabled": true,
+                  "description": "Optional city UUID filter (defaults to authenticated user city)"
+                },
+                {
+                  "key": "limit",
+                  "value": "6",
+                  "description": "Max salons per carousel section (1..20, default 6)"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "1-call Client Home aggregator returning `upcomingBookings` (max 5 future PENDING/CONFIRMED sorted `startsAt ASC`), `hasUpcomingBookings`, `featuredSalons`, `nearbySalons` (Haversine distance sorted), `popularSalons`, `unreadNotificationsCount`, `savedSalonsCount`, and per-card `isSaved` state. Supports both guest (remove Authorization header) and authenticated users."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — Toggle Save (Favorite) Salon",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns toggled saved boolean and savedSalonsCount\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"branchId\");",
+                  "  pm.expect(json.saved).to.be.a(\"boolean\");",
+                  "  pm.expect(json.savedSalonsCount).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/save",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "save"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Toggles favorite/saved status on an `APPROVED` salon branch for the authenticated user (concurrency-safe). Returns `{ branchId, saved, savedSalonsCount }`. Rejects non-approved branches with `404 SALON_NOT_FOUND`."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — List Saved (Favorite) Salons",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated saved salons ordered newest-first\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0) {",
+                  "    pm.expect(json.data[0].isSaved).to.eql(true);",
+                  "    pm.expect(json.data[0]).to.have.property(\"savedAt\");",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/saved?page=1&limit=10&lat={{viewerLat}}&lng={{viewerLng}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "saved"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "lat",
+                  "value": "{{viewerLat}}",
+                  "description": "Optional viewer latitude (must be paired with lng for distanceKm)"
+                },
+                {
+                  "key": "lng",
+                  "value": "{{viewerLng}}",
+                  "description": "Optional viewer longitude (must be paired with lat for distanceKm)"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists authenticated user saved (favorite) approved salons ordered by most recently saved (`createdAt DESC`), with pagination and optional Haversine `distanceKm` calculation when paired `lat`/`lng` are provided."
           },
           "response": []
         }

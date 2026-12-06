@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -10,6 +11,7 @@ import {
   IsUUID,
   Matches,
 } from 'class-validator';
+import { parseQueryBoolean } from '../../catalog/catalog.util';
 
 function parseServiceIdsQuery({ value }: { value: unknown }): unknown {
   if (value === undefined || value === null || value === '') return undefined;
@@ -71,4 +73,14 @@ export class GetSlotsQueryDto {
   @IsInt()
   @IsIn([15, 30, 60])
   slotIntervalMin: number = 30;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    default: false,
+    description: 'When true, includes unavailable/booked slots with available: false (default false hides booked slots)',
+  })
+  @IsOptional()
+  @Transform(parseQueryBoolean)
+  @IsBoolean()
+  includeUnavailable?: boolean;
 }

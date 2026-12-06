@@ -238,7 +238,7 @@ export class UsersService {
           }),
           tx.review.findMany({
             where: { authorId: id },
-            select: { branchId: true },
+            select: { branchId: true, staffId: true },
           }),
         ]);
 
@@ -269,8 +269,15 @@ export class UsersService {
         });
       }
 
-      // Delete authored reviews and recompute ratingAvg / reviewsCount on affected branches
+      // Delete authored reviews and recompute ratingAvg / reviewsCount on affected branches and staff
       const reviewedBranchIds = [...new Set(authoredReviews.map((row) => row.branchId))];
+      const reviewedStaffIds = [
+        ...new Set(
+          authoredReviews
+            .map((row) => row.staffId)
+            .filter((staffId): staffId is string => staffId !== null),
+        ),
+      ];
       if (reviewedBranchIds.length) {
         await tx.review.deleteMany({ where: { authorId: id } });
         for (const branchId of reviewedBranchIds) {
@@ -284,6 +291,26 @@ export class UsersService {
             data: {
               reviewsCount: agg._count._all,
               ratingAvg: agg._avg.rating ? Math.round(agg._avg.rating * 100) / 100 : 0,
+            },
+          });
+        }
+        for (const staffId of reviewedStaffIds) {
+          const agg = await tx.review.aggregate({
+            where: {
+              staffId,
+              status: ReviewStatus.PUBLISHED,
+              staffRating: { not: null },
+            },
+            _avg: { staffRating: true },
+            _count: { _all: true },
+          });
+          await tx.staff.update({
+            where: { id: staffId },
+            data: {
+              reviewsCount: agg._count._all,
+              ratingAvg: agg._avg.staffRating
+                ? Math.round(agg._avg.staffRating * 100) / 100
+                : 0,
             },
           });
         }

@@ -17,6 +17,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
 import { AdminService } from './admin.service';
+import { FeatureBranchDto } from './dto/feature-branch.dto';
 import { RejectBranchDto } from './dto/reject-branch.dto';
 import { TrustBrandDto } from './dto/trust-brand.dto';
 
@@ -54,6 +55,17 @@ export class AdminController {
     @Body() dto: RejectBranchDto,
   ) {
     return this.adminService.rejectBranch(branchId, admin.id, dto.reason);
+  }
+
+  @Patch('branches/:branchId/featured')
+  @ApiOperation({ summary: 'Mark or unmark a salon branch as Featured in discovery feeds' })
+  @ApiResponse({ status: 200, description: 'Branch featured status updated' })
+  @ApiResponse({ status: 404, description: 'Branch not found' })
+  setBranchFeatured(
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() dto: FeatureBranchDto,
+  ) {
+    return this.adminService.setBranchFeatured(branchId, dto.isFeatured);
   }
 
   @Patch('brands/:brandId/trust')

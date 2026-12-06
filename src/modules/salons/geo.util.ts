@@ -27,13 +27,14 @@ export function computeBoundingBox(lat: number, lng: number, radiusKm: number): 
 
 /**
  * Computes exact great-circle distance in kilometers using the Haversine formula,
- * rounded to 1 decimal place (e.g. 2.4).
+ * rounded to `decimals` decimal places (default 1, e.g. 2.4).
  */
 export function haversineDistanceKm(
   lat1: number,
   lng1: number,
   lat2: number,
   lng2: number,
+  decimals = 1,
 ): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
@@ -44,5 +45,6 @@ export function haversineDistanceKm(
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
 
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(EARTH_RADIUS_KM * c * 10) / 10;
+  const factor = Math.pow(10, decimals);
+  return Math.round(EARTH_RADIUS_KM * c * factor) / factor;
 }

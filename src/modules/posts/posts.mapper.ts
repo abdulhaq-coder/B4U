@@ -7,6 +7,8 @@ export const POST_INCLUDE = {
       id: true,
       name: true,
       status: true,
+      latitude: true,
+      longitude: true,
       city: { select: { id: true, name: true, province: true } },
       brand: {
         select: {
@@ -79,6 +81,7 @@ export interface PostViewerContext {
   viewerId?: string;
   likedIds?: ReadonlySet<string>;
   savedIds?: ReadonlySet<string>;
+  distanceKm?: number | null;
 }
 
 export function mapPostResponse(post: PostWithDetails, ctx: PostViewerContext = {}) {
@@ -96,6 +99,7 @@ export function mapPostResponse(post: PostWithDetails, ctx: PostViewerContext = 
       name: post.branch.name,
       displayName,
       status: post.branch.status,
+      distanceKm: ctx.distanceKm ?? null,
       city: post.branch.city,
       brand: {
         id: post.branch.brand.id,

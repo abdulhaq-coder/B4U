@@ -1013,7 +1013,16 @@ describe('Sprint 2 QA — Staff Management, Commissions, Walk-In Work Logs, Dail
       expect(ids1).not.toContain(staffHybridId);
 
       // STRICT PRIVACY AUDIT: zero private/financial/contact fields leaked!
-      const allowedTopKeys = ['id', 'fullName', 'title', 'avatarUrl', 'specialties', 'services'].sort();
+      const allowedTopKeys = [
+        'id',
+        'fullName',
+        'title',
+        'avatarUrl',
+        'completedBookingsCount',
+        'ratingAvg',
+        'specialties',
+        'services',
+      ].sort();
       const allowedSvcKeys = ['serviceId', 'name', 'isSpecialty'].sort();
       for (const member of pub1.body.data) {
         expect(Object.keys(member).sort()).toEqual(allowedTopKeys);

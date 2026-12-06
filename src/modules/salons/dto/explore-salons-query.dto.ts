@@ -16,7 +16,7 @@ import {
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { parseQueryBoolean } from '../../catalog/catalog.util';
 
-export const EXPLORE_SALONS_SORT = ['nearest', 'rating', 'popular'] as const;
+export const EXPLORE_SALONS_SORT = ['nearest', 'rating', 'popular', 'featured'] as const;
 export type ExploreSalonsSort = (typeof EXPLORE_SALONS_SORT)[number];
 
 const parseOptionalNumber = ({ value }: { value: unknown }): unknown => {
@@ -100,7 +100,8 @@ export class ExploreSalonsQueryDto extends PaginationQueryDto {
   type?: SalonType;
 
   @ApiPropertyOptional({
-    description: 'Case-insensitive search across brand name, branch name, service name, or deal name',
+    description:
+      'Case-insensitive search across brand name, branch name/address, active service name, deal name, or active stylist name/title',
     maxLength: 80,
   })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() || undefined : value))
@@ -116,6 +117,15 @@ export class ExploreSalonsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn(EXPLORE_SALONS_SORT)
   sort?: ExploreSalonsSort;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'When true, only return salons marked as Featured',
+  })
+  @IsOptional()
+  @Transform(parseQueryBoolean)
+  @IsBoolean()
+  featuredOnly?: boolean;
 
   @ApiPropertyOptional({
     type: Boolean,

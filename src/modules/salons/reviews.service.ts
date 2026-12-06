@@ -32,6 +32,9 @@ const REVIEW_INCLUDE = {
       avatar: { select: { key: true } },
     },
   },
+  staff: {
+    select: { id: true, fullName: true, title: true },
+  },
   service: {
     select: { id: true, name: true },
   },
@@ -157,6 +160,25 @@ export class ReviewsService {
 
     try {
       const result = await this.prisma.$transaction(async (tx) => {
+        // Row-lock the customer row so concurrent standalone reviews for the same branch cannot race
+        await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${customerId} FOR UPDATE`;
+
+        const existingStandalone = await tx.review.findFirst({
+          where: {
+            branchId: branch.id,
+            authorId: customerId,
+            bookingId: null,
+          },
+          select: { id: true },
+        });
+
+        if (existingStandalone) {
+          throw new ConflictException({
+            code: 'REVIEW_ALREADY_EXISTS',
+            message: 'You have already reviewed this salon branch. You can update your review instead.',
+          });
+        }
+
         const created = await tx.review.create({
           data: {
             branchId: branch.id,
@@ -223,6 +245,12 @@ export class ReviewsService {
     if (dto.comment !== undefined) data.comment = dto.comment;
     if (dto.serviceId !== undefined) data.serviceId = dto.serviceId;
     if (dto.dealId !== undefined) data.dealId = dto.dealId;
+    if (existing.staffId) {
+      if (dto.staffRating !== undefined) data.staffRating = dto.staffRating;
+      if (dto.staffComment !== undefined) {
+        data.staffComment = dto.staffComment ? dto.staffComment : null;
+      }
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.review.update({
@@ -232,6 +260,9 @@ export class ReviewsService {
       });
 
       const branchRating = await this.recomputeBranchRating(tx, existing.branchId);
+      if (existing.staffId) {
+        await this.recomputeStaffRating(tx, existing.staffId);
+      }
       return { review: updated, branchRating };
     });
 
@@ -244,7 +275,7 @@ export class ReviewsService {
   async deleteReview(reviewId: string, user: AuthUser) {
     const existing = await this.prisma.review.findUnique({
       where: { id: reviewId },
-      select: { id: true, branchId: true, authorId: true },
+      select: { id: true, branchId: true, authorId: true, staffId: true },
     });
 
     if (!existing) {
@@ -262,7 +293,11 @@ export class ReviewsService {
 
     const branchRating = await this.prisma.$transaction(async (tx) => {
       await tx.review.delete({ where: { id: reviewId } });
-      return this.recomputeBranchRating(tx, existing.branchId);
+      const rating = await this.recomputeBranchRating(tx, existing.branchId);
+      if (existing.staffId) {
+        await this.recomputeStaffRating(tx, existing.staffId);
+      }
+      return rating;
     });
 
     return {
@@ -513,12 +548,38 @@ export class ReviewsService {
     return { ratingAvg, reviewsCount };
   }
 
+  private async recomputeStaffRating(tx: Prisma.TransactionClient, staffId: string) {
+    const agg = await tx.review.aggregate({
+      where: {
+        staffId,
+        status: ReviewStatus.PUBLISHED,
+        staffRating: { not: null },
+      },
+      _avg: { staffRating: true },
+      _count: { _all: true },
+    });
+
+    const ratingAvg = agg._avg.staffRating ? Math.round(agg._avg.staffRating * 100) / 100 : 0;
+    const reviewsCount = agg._count._all;
+
+    await tx.staff.update({
+      where: { id: staffId },
+      data: { ratingAvg, reviewsCount },
+    });
+
+    return { ratingAvg, reviewsCount };
+  }
+
   private mapReview(row: ReviewWithDetails) {
     return {
       id: row.id,
+      bookingId: row.bookingId,
       branchId: row.branchId,
       rating: row.rating,
       comment: row.comment,
+      staffId: row.staffId,
+      staffRating: row.staffRating,
+      staffComment: row.staffComment,
       isVerifiedBooking: row.isVerifiedBooking,
       status: row.status,
       ownerReply: row.ownerReply,
@@ -528,6 +589,7 @@ export class ReviewsService {
         fullName: row.author.fullName,
         avatarUrl: row.author.avatar ? mediaUrl(row.author.avatar.key) : null,
       },
+      staff: row.staff,
       service: row.service,
       deal: row.deal,
       createdAt: row.createdAt,
