@@ -10290,7 +10290,7 @@
                 }
               ]
             },
-            "description": "1-call Client Home aggregator returning `upcomingBookings` (max 5 future PENDING/CONFIRMED sorted `startsAt ASC`), `hasUpcomingBookings`, `featuredSalons`, `nearbySalons` (Haversine distance sorted), `popularSalons`, `unreadNotificationsCount`, `savedSalonsCount`, and per-card `isSaved` state. Supports both guest (remove Authorization header) and authenticated users."
+            "description": "1-call Client Home aggregator returning `upcomingBookings` (max 5 future PENDING/CONFIRMED sorted `startsAt ASC`), `hasUpcomingBookings`, `featuredSalons`, `nearbySalons` (Haversine distance sorted), `popularSalons`, `unreadNotificationsCount`, `savedSalonsCount`, and per-card `isSaved` state. Accessible to Guests (no Authorization header) and `CUSTOMER` accounts only (`403 Forbidden` for `OWNER`/`ADMIN`)."
           },
           "response": []
         },
@@ -10342,7 +10342,7 @@
                 }
               ]
             },
-            "description": "Toggles favorite/saved status on an `APPROVED` salon branch for the authenticated user (concurrency-safe). Returns `{ branchId, saved, savedSalonsCount }`. Rejects non-approved branches with `404 SALON_NOT_FOUND`."
+            "description": "Toggles favorite/saved status on an `APPROVED` salon branch for the authenticated `CUSTOMER` (`403 Forbidden` for `OWNER`/`ADMIN`, `401` for guest). Concurrency-safe. Returns `{ branchId, saved, savedSalonsCount }`. Rejects non-approved branches with `404 SALON_NOT_FOUND`."
           },
           "response": []
         },
@@ -10416,7 +10416,7 @@
                 }
               ]
             },
-            "description": "Lists authenticated user saved (favorite) approved salons ordered by most recently saved (`createdAt DESC`), with pagination and optional Haversine `distanceKm` calculation when paired `lat`/`lng` are provided."
+            "description": "Lists authenticated `CUSTOMER` saved (favorite) approved salons ordered by most recently saved (`createdAt DESC`), with pagination and optional Haversine `distanceKm` calculation when paired `lat`/`lng` are provided (`403 Forbidden` for `OWNER`/`ADMIN`, `401` for guest)."
           },
           "response": []
         }
