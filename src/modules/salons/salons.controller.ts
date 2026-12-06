@@ -18,6 +18,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { ExploreSalonsQueryDto } from './dto/explore-salons-query.dto';
+import { ListBranchCatalogQueryDto } from './dto/list-branch-catalog-query.dto';
 import { ListBranchDealsQueryDto } from './dto/list-branch-deals-query.dto';
 import { ListBranchReviewsQueryDto } from './dto/list-branch-reviews-query.dto';
 import { ListBranchServicesQueryDto } from './dto/list-branch-services-query.dto';
@@ -60,6 +61,21 @@ export class SalonsController {
     @CurrentUser() viewer?: AuthUser,
   ) {
     return this.salons.getSalonProfile(branchId, viewer);
+  }
+
+  @OptionalAuth()
+  @AllowIncompleteProfile()
+  @Get(':branchId/catalog')
+  @ApiOperation({
+    summary: 'Unified Services & Deals catalog for an approved salon branch with category counts and stylist previews',
+  })
+  @ApiResponse({ status: 200, description: 'Unified branch services & deals catalog with category counts' })
+  @ApiResponse({ status: 404, description: 'Approved salon branch not found' })
+  getCatalog(
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Query() query: ListBranchCatalogQueryDto,
+  ) {
+    return this.salons.getBranchCatalog(branchId, query);
   }
 
   @OptionalAuth()

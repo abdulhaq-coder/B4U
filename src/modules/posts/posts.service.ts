@@ -18,6 +18,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
 import { MediaService } from '../media/media.service';
+import { haversineDistanceKm } from '../salons/geo.util';
 import { CreatePostDto, PostMediaInputDto } from './dto/create-post.dto';
 import { ListPostsQueryDto } from './dto/list-posts-query.dto';
 import { ModeratePostDto } from './dto/moderate-post.dto';
@@ -327,7 +328,17 @@ export class PostsService {
   }
 
   async listExplore(query: ListPostsQueryDto, viewer?: AuthUser) {
+    const hasLat = query.lat !== undefined;
+    const hasLng = query.lng !== undefined;
+    if (hasLat !== hasLng) {
+      throw new BadRequestException({
+        code: 'INVALID_COORDINATES',
+        message: 'Both lat and lng must be provided together',
+      });
+    }
+
     const tab = query.tab ?? 'all';
+    const hasGeo = hasLat && hasLng;
 
     if (tab === 'my') {
       if (!viewer) {
@@ -355,7 +366,14 @@ export class PostsService {
         ...(query.search ? { OR: this.buildSearchOr(query.search) } : {}),
       };
 
-      return this.paginateAndMapPosts(where, [{ createdAt: 'desc' }], query.page, query.limit, viewer.id);
+      return this.paginateAndMapPosts(
+        where,
+        [{ createdAt: 'desc' }],
+        query.page,
+        query.limit,
+        viewer.id,
+        hasGeo ? { lat: query.lat!, lng: query.lng! } : undefined,
+      );
     }
 
     const where: Prisma.PostWhereInput = {
@@ -372,12 +390,156 @@ export class PostsService {
       ...(query.search ? { OR: this.buildSearchOr(query.search) } : {}),
     };
 
+    if (tab === 'discover' || (tab === 'all' && hasGeo)) {
+      return this.listDiscoverFeed(where, query, viewer?.id);
+    }
+
     const orderBy: Prisma.PostOrderByWithRelationInput[] =
       tab === 'trending'
         ? [{ trendingScore: 'desc' }, { createdAt: 'desc' }]
         : [{ createdAt: 'desc' }];
 
-    return this.paginateAndMapPosts(where, orderBy, query.page, query.limit, viewer?.id);
+    return this.paginateAndMapPosts(
+      where,
+      orderBy,
+      query.page,
+      query.limit,
+      viewer?.id,
+      hasGeo ? { lat: query.lat!, lng: query.lng! } : undefined,
+    );
+  }
+
+  private async listDiscoverFeed(
+    where: Prisma.PostWhereInput,
+    query: ListPostsQueryDto,
+    viewerId?: string,
+  ) {
+    const hasGeo = query.lat !== undefined && query.lng !== undefined;
+    const radiusKm = query.radiusKm ?? 25;
+    const poolTake = Math.min(300, Math.max(100, (query.skip + query.limit) * 5));
+
+    const [total, candidates] = await this.prisma.$transaction([
+      this.prisma.post.count({ where }),
+      this.prisma.post.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }],
+        take: poolTake,
+        include: POST_INCLUDE,
+      }),
+    ]);
+
+    const nowMs = Date.now();
+    const scored = candidates.map((post) => {
+      const distanceKm =
+        hasGeo && post.branch.latitude !== null && post.branch.longitude !== null
+          ? haversineDistanceKm(query.lat!, query.lng!, post.branch.latitude, post.branch.longitude, 2)
+          : null;
+
+      const hoursSincePublished = Math.max(0, (nowMs - post.createdAt.getTime()) / 3_600_000);
+      const baseScore =
+        (post.likesCount * 2 + post.savesCount * 4 + post.viewsCount * 0.1 + 10) /
+        Math.pow(hoursSincePublished + 2, 1.3);
+      const proximityBoost =
+        distanceKm !== null && distanceKm <= radiusKm
+          ? 25 * (1 - distanceKm / (radiusKm * 1.25)) + 15
+          : 0;
+
+      return {
+        post,
+        distanceKm,
+        totalScore: baseScore + proximityBoost,
+      };
+    });
+
+    scored.sort((a, b) => {
+      if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+      return b.post.createdAt.getTime() - a.post.createdAt.getTime();
+    });
+
+    const applyDiversity = !query.branchId && !query.search;
+    const ranked = applyDiversity
+      ? this.applyPerSalonDiversityCap(scored, query.limit)
+      : scored;
+
+    const pageSlice = ranked.slice(query.skip, query.skip + query.limit);
+    const { likedIds, savedIds } = await this.batchViewerFlags(
+      pageSlice.map((entry) => entry.post),
+      viewerId,
+    );
+
+    return {
+      total,
+      page: query.page,
+      limit: query.limit,
+      totalPages: Math.ceil(total / query.limit),
+      data: pageSlice.map((entry) =>
+        mapPostResponse(entry.post, {
+          viewerId,
+          likedIds,
+          savedIds,
+          distanceKm: entry.distanceKm,
+        }),
+      ),
+    };
+  }
+
+  /**
+   * Greedily re-ranks candidates so within each page window (size `pageSize`),
+   * no single `branchId` appears more than 2 times AND no 2 consecutive posts
+   * belong to the same `branchId`. Gracefully falls back when diversity cannot
+   * be satisfied (e.g. single-salon DB) so posts are never dropped.
+   */
+  private applyPerSalonDiversityCap<T extends { post: { branchId: string } }>(
+    sortedCandidates: T[],
+    pageSize: number,
+  ): T[] {
+    const remaining = [...sortedCandidates];
+    const ranked: T[] = [];
+    const effectivePageSize = Math.max(1, pageSize);
+    let windowBranchCounts = new Map<string, number>();
+
+    while (remaining.length > 0) {
+      if (ranked.length % effectivePageSize === 0) {
+        windowBranchCounts = new Map<string, number>();
+      }
+
+      const prevBranchId = ranked.length > 0 ? ranked[ranked.length - 1].post.branchId : null;
+
+      let chosenIdx = remaining.findIndex((item) => {
+        const branchId = item.post.branchId;
+        return branchId !== prevBranchId && (windowBranchCounts.get(branchId) ?? 0) === 0;
+      });
+
+      if (chosenIdx === -1) {
+        chosenIdx = remaining.findIndex((item) => {
+          const branchId = item.post.branchId;
+          return branchId !== prevBranchId && (windowBranchCounts.get(branchId) ?? 0) < 2;
+        });
+      }
+
+      if (chosenIdx === -1) {
+        chosenIdx = remaining.findIndex(
+          (item) => (windowBranchCounts.get(item.post.branchId) ?? 0) < 2,
+        );
+      }
+
+      if (chosenIdx === -1) {
+        chosenIdx = remaining.findIndex((item) => item.post.branchId !== prevBranchId);
+      }
+
+      if (chosenIdx === -1) {
+        chosenIdx = 0;
+      }
+
+      const [chosen] = remaining.splice(chosenIdx, 1);
+      ranked.push(chosen);
+      windowBranchCounts.set(
+        chosen.post.branchId,
+        (windowBranchCounts.get(chosen.post.branchId) ?? 0) + 1,
+      );
+    }
+
+    return ranked;
   }
 
   async getPost(postId: string, viewer?: AuthUser, viewerIp?: string) {
@@ -1093,7 +1255,9 @@ export class PostsService {
     return [
       { caption: { contains: search, mode: 'insensitive' } },
       { taggedStylistName: { contains: search, mode: 'insensitive' } },
+      { staff: { fullName: { contains: search, mode: 'insensitive' } } },
       { branch: { name: { contains: search, mode: 'insensitive' } } },
+      { branch: { addressLine: { contains: search, mode: 'insensitive' } } },
       { branch: { brand: { name: { contains: search, mode: 'insensitive' } } } },
       { category: { name: { contains: search, mode: 'insensitive' } } },
       { subcategory: { name: { contains: search, mode: 'insensitive' } } },
@@ -1106,6 +1270,7 @@ export class PostsService {
     page: number,
     limit: number,
     viewerId?: string,
+    viewerCoords?: { lat: number; lng: number },
   ) {
     const skip = (page - 1) * limit;
 
@@ -1127,7 +1292,19 @@ export class PostsService {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-      data: posts.map((post) => mapPostResponse(post, { viewerId, likedIds, savedIds })),
+      data: posts.map((post) => {
+        const distanceKm =
+          viewerCoords && post.branch.latitude !== null && post.branch.longitude !== null
+            ? haversineDistanceKm(
+                viewerCoords.lat,
+                viewerCoords.lng,
+                post.branch.latitude,
+                post.branch.longitude,
+                2,
+              )
+            : null;
+        return mapPostResponse(post, { viewerId, likedIds, savedIds, distanceKm });
+      }),
     };
   }
 

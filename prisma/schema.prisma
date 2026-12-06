@@ -373,9 +373,11 @@ model Branch {
   type             SalonType
   timezone         String       @default("Asia/Karachi")
   currency         String       @default("PKR") @db.Char(3)
-  ratingAvg        Float        @default(0)
-  reviewsCount     Int          @default(0)
-  status           BranchStatus @default(DRAFT)
+  ratingAvg           Float        @default(0)
+  reviewsCount        Int          @default(0)
+  isFeatured          Boolean      @default(false)
+  autoConfirmBookings Boolean      @default(false)
+  status              BranchStatus @default(DRAFT)
   rejectionReason  String?
   step1CompletedAt DateTime?
   step2CompletedAt DateTime?
@@ -407,6 +409,7 @@ model Branch {
   @@index([cityId, status])
   @@index([status, submittedAt])
   @@index([status, cityId, ratingAvg(sort: Desc)])
+  @@index([status, isFeatured, ratingAvg(sort: Desc)])
   @@index([status, latitude, longitude])
   @@map("branches")
 }

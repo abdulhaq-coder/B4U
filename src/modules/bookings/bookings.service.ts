@@ -43,6 +43,7 @@ import { CompleteBookingDto } from './dto/complete-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { CreateWalkInBookingDto } from './dto/create-walkin-booking.dto';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
+import { GetAvailabilityCalendarQueryDto } from './dto/get-availability-calendar-query.dto';
 import { GetSlotsQueryDto } from './dto/get-slots-query.dto';
 import { BookingStatusFilter, ListBookingsQueryDto } from './dto/list-bookings-query.dto';
 import { NoShowBookingDto } from './dto/no-show-booking.dto';
@@ -80,6 +81,271 @@ export class BookingsService {
     private readonly clientsService: ClientsService,
     private readonly promosService: PromosService,
   ) {}
+
+  // ---------------------------------------------------------------------------
+  // 1a. Month Availability Calendar (Public, Single-Pass Zero N+1)
+  // ---------------------------------------------------------------------------
+
+  async getAvailabilityCalendar(branchId: string, query: GetAvailabilityCalendarQueryDto) {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: {
+        id: true,
+        brandId: true,
+        status: true,
+        timezone: true,
+      },
+    });
+
+    if (!branch || branch.status !== BranchStatus.APPROVED) {
+      throw new NotFoundException({
+        code: 'SALON_NOT_FOUND',
+        message: 'Salon branch not found',
+      });
+    }
+
+    const now = new Date();
+    const todayInBranchTz = getLocalDateString(now, branch.timezone);
+    const monthStr = query.month ?? todayInBranchTz.slice(0, 7);
+
+    const [yearRaw, monthRaw] = monthStr.split('-');
+    const year = Number(yearRaw);
+    const monthNum = Number(monthRaw);
+    const lastDay = new Date(Date.UTC(year, monthNum, 0)).getUTCDate();
+
+    const firstDateStr = `${monthStr}-01`;
+    const lastDateStr = `${monthStr}-${String(lastDay).padStart(2, '0')}`;
+    const { startUtc: monthStartUtc } = getDayRangeUtc(firstDateStr, branch.timezone);
+    const { endUtc: monthEndUtc } = getDayRangeUtc(lastDateStr, branch.timezone);
+
+    const uniqueServiceIds = query.serviceIds ? [...new Set(query.serviceIds)] : [];
+    let durationMin = 30;
+
+    if (uniqueServiceIds.length > 0 || query.dealId) {
+      const resolved = await this.resolveBookingItems({
+        brandId: branch.brandId,
+        branchId: branch.id,
+        serviceIds: uniqueServiceIds,
+        dealId: query.dealId,
+        dealWindowStart: monthStartUtc,
+        dealWindowEnd: monthEndUtc,
+      });
+      durationMin = resolved.totalDurationMin;
+    }
+
+    if (query.staffId) {
+      const targetStaff = await this.prisma.staff.findFirst({
+        where: {
+          id: query.staffId,
+          branchId: branch.id,
+          deletedAt: null,
+          isOnline: true,
+        },
+        select: { id: true },
+      });
+
+      if (!targetStaff) {
+        throw new NotFoundException({
+          code: 'STAFF_NOT_FOUND',
+          message: 'Selected staff member is not available at this branch',
+        });
+      }
+    }
+
+    const [allHours, allHolidays, eligibleStaff] = await Promise.all([
+      this.prisma.branchHours.findMany({
+        where: { branchId: branch.id },
+        select: { day: true, opensAtMin: true, closesAtMin: true },
+      }),
+      this.prisma.branchHoliday.findMany({
+        where: {
+          branchId: branch.id,
+          date: { gte: firstDateStr, lte: lastDateStr },
+        },
+        select: {
+          date: true,
+          isFullDay: true,
+          closedFromMinute: true,
+          closedToMinute: true,
+          reason: true,
+        },
+      }),
+      this.prisma.staff.findMany({
+        where: {
+          branchId: branch.id,
+          deletedAt: null,
+          isOnline: true,
+          ...(query.staffId ? { id: query.staffId } : {}),
+          ...(uniqueServiceIds.length > 0
+            ? {
+                AND: uniqueServiceIds.map((sid) => ({
+                  services: { some: { serviceId: sid } },
+                })),
+              }
+            : {}),
+        },
+        orderBy: [{ id: 'asc' }],
+        select: { id: true },
+      }),
+    ]);
+
+    const hoursByDay = new Map(allHours.map((h) => [h.day, h]));
+    const holidaysByDate = new Map<string, typeof allHolidays>();
+    for (const holiday of allHolidays) {
+      const list = holidaysByDate.get(holiday.date) ?? [];
+      list.push(holiday);
+      holidaysByDate.set(holiday.date, list);
+    }
+
+    const staffIds = eligibleStaff.map((s) => s.id);
+    const busyByStaff = new Map<string, Array<{ startsAt: Date; endsAt: Date }>>();
+
+    if (staffIds.length > 0) {
+      const [existingBookings, staffTimeOffs] = await Promise.all([
+        this.prisma.booking.findMany({
+          where: {
+            staffId: { in: staffIds },
+            status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+            startsAt: { lt: monthEndUtc },
+            endsAt: { gt: monthStartUtc },
+          },
+          select: { staffId: true, startsAt: true, endsAt: true },
+        }),
+        this.prisma.staffTimeOff.findMany({
+          where: {
+            staffId: { in: staffIds },
+            startsAt: { lt: monthEndUtc },
+            endsAt: { gt: monthStartUtc },
+          },
+          select: { staffId: true, startsAt: true, endsAt: true },
+        }),
+      ]);
+
+      for (const booking of existingBookings) {
+        const list = busyByStaff.get(booking.staffId) ?? [];
+        list.push({ startsAt: booking.startsAt, endsAt: booking.endsAt });
+        busyByStaff.set(booking.staffId, list);
+      }
+      for (const timeOff of staffTimeOffs) {
+        const list = busyByStaff.get(timeOff.staffId) ?? [];
+        list.push({ startsAt: timeOff.startsAt, endsAt: timeOff.endsAt });
+        busyByStaff.set(timeOff.staffId, list);
+      }
+    }
+
+    const interval = query.slotIntervalMin;
+    const days: Array<{
+      date: string;
+      status: 'PAST' | 'CLOSED' | 'HOLIDAY' | 'FULLY_BOOKED' | 'AVAILABLE';
+      availableSlotsCount: number;
+      closedReason: string | null;
+    }> = [];
+
+    for (let day = 1; day <= lastDay; day++) {
+      const dateStr = `${monthStr}-${String(day).padStart(2, '0')}`;
+
+      if (dateStr < todayInBranchTz) {
+        days.push({
+          date: dateStr,
+          status: 'PAST',
+          availableSlotsCount: 0,
+          closedReason: null,
+        });
+        continue;
+      }
+
+      const dayHolidays = holidaysByDate.get(dateStr) ?? [];
+      const fullDayHoliday = dayHolidays.find((h) => h.isFullDay);
+      if (fullDayHoliday) {
+        days.push({
+          date: dateStr,
+          status: 'HOLIDAY',
+          availableSlotsCount: 0,
+          closedReason: fullDayHoliday.reason || 'Branch holiday',
+        });
+        continue;
+      }
+
+      const weekday = getWeekdayForDateString(dateStr);
+      const hours = hoursByDay.get(weekday);
+      if (!hours) {
+        days.push({
+          date: dateStr,
+          status: 'CLOSED',
+          availableSlotsCount: 0,
+          closedReason: null,
+        });
+        continue;
+      }
+
+      if (staffIds.length === 0) {
+        days.push({
+          date: dateStr,
+          status: 'FULLY_BOOKED',
+          availableSlotsCount: 0,
+          closedReason: null,
+        });
+        continue;
+      }
+
+      const partialHolidays = dayHolidays.filter(
+        (h): h is typeof h & { closedFromMinute: number; closedToMinute: number } =>
+          !h.isFullDay && h.closedFromMinute !== null && h.closedToMinute !== null,
+      );
+
+      let availableSlotsCount = 0;
+      for (
+        let slotStartMin = hours.opensAtMin;
+        slotStartMin + durationMin <= hours.closesAtMin;
+        slotStartMin += interval
+      ) {
+        const slotEndMin = slotStartMin + durationMin;
+        const blockedByPartialHoliday = partialHolidays.some(
+          (h) => h.closedFromMinute < slotEndMin && h.closedToMinute > slotStartMin,
+        );
+        if (blockedByPartialHoliday) {
+          continue;
+        }
+
+        const slotStartUtc = localDateTimeToUtc(dateStr, slotStartMin, branch.timezone);
+        if (slotStartUtc <= now) {
+          continue;
+        }
+        const slotEndUtc = new Date(slotStartUtc.getTime() + durationMin * 60_000);
+
+        let hasFreeStaff = false;
+        for (const sid of staffIds) {
+          const intervals = busyByStaff.get(sid);
+          const hasOverlap =
+            intervals?.some((b) => b.startsAt < slotEndUtc && b.endsAt > slotStartUtc) ?? false;
+          if (!hasOverlap) {
+            hasFreeStaff = true;
+            break;
+          }
+        }
+
+        if (hasFreeStaff) {
+          availableSlotsCount += 1;
+        }
+      }
+
+      days.push({
+        date: dateStr,
+        status: availableSlotsCount > 0 ? 'AVAILABLE' : 'FULLY_BOOKED',
+        availableSlotsCount,
+        closedReason: null,
+      });
+    }
+
+    return {
+      branchId: branch.id,
+      timezone: branch.timezone,
+      month: monthStr,
+      durationMin,
+      slotIntervalMin: interval,
+      days,
+    };
+  }
 
   // ---------------------------------------------------------------------------
   // 1. Real-Time Slot Availability (Public)
@@ -143,6 +409,7 @@ export class BookingsService {
         closesAt: null,
         totalDurationMin,
         slots: [],
+        grouped: { morning: [], afternoon: [], evening: [] },
       };
     }
 
@@ -175,6 +442,7 @@ export class BookingsService {
         closesAt: null,
         totalDurationMin,
         slots: [],
+        grouped: { morning: [], afternoon: [], evening: [] },
       };
     }
 
@@ -188,6 +456,7 @@ export class BookingsService {
         closesAt: null,
         totalDurationMin,
         slots: [],
+        grouped: { morning: [], afternoon: [], evening: [] },
       };
     }
 
@@ -246,6 +515,7 @@ export class BookingsService {
         closesAt,
         totalDurationMin,
         slots: [],
+        grouped: { morning: [], afternoon: [], evening: [] },
       };
     }
 
@@ -290,14 +560,24 @@ export class BookingsService {
       busyByStaff.set(timeOff.staffId, list);
     }
 
-    const slots: Array<{
+    type SlotItem = {
       startTime: string;
       endTime: string;
       startsAtUtc: string;
       endsAtUtc: string;
+      durationMin: number;
+      available: boolean;
       availableStaffCount: number;
       availableStaffIds: string[];
-    }> = [];
+    };
+
+    const slots: SlotItem[] = [];
+    const grouped: { morning: SlotItem[]; afternoon: SlotItem[]; evening: SlotItem[] } = {
+      morning: [],
+      afternoon: [],
+      evening: [],
+    };
+    const includeUnavailable = query.includeUnavailable === true;
 
     const interval = query.slotIntervalMin;
     for (
@@ -330,15 +610,26 @@ export class BookingsService {
         }
       }
 
-      if (availableStaffIds.length > 0) {
-        slots.push({
+      const isAvailable = availableStaffIds.length > 0;
+      if (isAvailable || includeUnavailable) {
+        const slotItem: SlotItem = {
           startTime: formatMinutesToTime(slotStartMin),
           endTime: formatMinutesToTime(slotStartMin + totalDurationMin),
           startsAtUtc: slotStartUtc.toISOString(),
           endsAtUtc: slotEndUtc.toISOString(),
+          durationMin: totalDurationMin,
+          available: isAvailable,
           availableStaffCount: availableStaffIds.length,
           availableStaffIds,
-        });
+        };
+        slots.push(slotItem);
+        if (slotStartMin < 720) {
+          grouped.morning.push(slotItem);
+        } else if (slotStartMin < 1020) {
+          grouped.afternoon.push(slotItem);
+        } else {
+          grouped.evening.push(slotItem);
+        }
       }
     }
 
@@ -351,6 +642,7 @@ export class BookingsService {
       closesAt,
       totalDurationMin,
       slots,
+      grouped,
     };
   }
 
@@ -391,6 +683,7 @@ export class BookingsService {
           status: true,
           timezone: true,
           currency: true,
+          autoConfirmBookings: true,
           brand: { select: { id: true, name: true, ownerId: true } },
         },
       }),
@@ -458,6 +751,8 @@ export class BookingsService {
 
     const endsAt = new Date(startsAt.getTime() + resolved.totalDurationMin * 60_000);
 
+    const isAutoConfirm = branch.autoConfirmBookings === true;
+
     const createdBooking = await this.createBookingWithRowLock({
       brandId: branch.brandId,
       branchId: branch.id,
@@ -470,7 +765,7 @@ export class BookingsService {
       customerPhone: customer.phone,
       customerEmail: customer.email,
       source: BookingSource.APP,
-      status: BookingStatus.PENDING,
+      status: isAutoConfirm ? BookingStatus.CONFIRMED : BookingStatus.PENDING,
       startsAt,
       endsAt,
       totalDurationMin: resolved.totalDurationMin,
@@ -479,7 +774,7 @@ export class BookingsService {
       paymentStatus: PaymentStatus.UNPAID,
       paidAt: null,
       notes: dto.notes ?? null,
-      acceptedAt: null,
+      acceptedAt: isAutoConfirm ? now : null,
       completedAt: null,
       promoCode: dto.promoCode,
       items: resolved.items,
@@ -489,8 +784,10 @@ export class BookingsService {
     await this.notifications.notify({
       userId: branch.brand.ownerId,
       type: NotificationType.BOOKING_REQUESTED,
-      title: 'New Booking Request',
-      body: `${customer.fullName} requested ${serviceSummary} on ${dto.date} at ${dto.startTime}.`,
+      title: isAutoConfirm ? 'New Confirmed Booking' : 'New Booking Request',
+      body: isAutoConfirm
+        ? `${customer.fullName} booked ${serviceSummary} on ${dto.date} at ${dto.startTime} (auto-confirmed).`
+        : `${customer.fullName} requested ${serviceSummary} on ${dto.date} at ${dto.startTime}.`,
       data: {
         bookingId: createdBooking.id,
         bookingCode: createdBooking.bookingCode,
@@ -498,6 +795,22 @@ export class BookingsService {
         staffId: createdBooking.staffId,
       },
     });
+
+    if (isAutoConfirm) {
+      const salonName = formatBranchDisplayName(branch.brand.name, branch.name);
+      await this.notifications.notify({
+        userId: customer.id,
+        type: NotificationType.BOOKING_CONFIRMED,
+        title: 'Booking Confirmed',
+        body: `Your appointment at ${salonName} on ${dto.date} at ${dto.startTime} is confirmed.`,
+        data: {
+          bookingId: createdBooking.id,
+          bookingCode: createdBooking.bookingCode,
+          branchId: branch.id,
+          staffId: createdBooking.staffId,
+        },
+      });
+    }
 
     return mapBooking(createdBooking, false);
   }
@@ -2561,11 +2874,11 @@ export class BookingsService {
         }
       }
 
-      const chosenStaffId = candidateStaffIds.find(
+      const freeCandidateStaffIds = candidateStaffIds.filter(
         (sid) => !busyStaffIds.has(sid) && !timeOffStaffIds.has(sid),
       );
 
-      if (!chosenStaffId) {
+      if (freeCandidateStaffIds.length === 0) {
         if (candidateStaffIds.every((sid) => timeOffStaffIds.has(sid))) {
           throw new ConflictException({
             code: 'STAFF_ON_TIME_OFF',
@@ -2576,6 +2889,39 @@ export class BookingsService {
           code: 'SLOT_ALREADY_BOOKED',
           message: 'Selected time slot is no longer available',
         });
+      }
+
+      let chosenStaffId = freeCandidateStaffIds[0];
+
+      if (!input.requestedStaffId && freeCandidateStaffIds.length > 1) {
+        const localDateStr = getLocalDateString(input.startsAt, input.timezone);
+        const { startUtc: dayStartUtc, endUtc: dayEndUtc } = getDayRangeUtc(
+          localDateStr,
+          input.timezone,
+        );
+        const dailyLoadRows = await tx.booking.groupBy({
+          by: ['staffId'],
+          where: {
+            staffId: { in: freeCandidateStaffIds },
+            status: {
+              in: [BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.COMPLETED],
+            },
+            startsAt: { gte: dayStartUtc, lt: dayEndUtc },
+          },
+          _count: { _all: true },
+        });
+
+        const loadByStaff = new Map<string, number>();
+        for (const row of dailyLoadRows) {
+          loadByStaff.set(row.staffId, row._count._all);
+        }
+
+        const sortedFree = [...freeCandidateStaffIds].sort((a, b) => {
+          const loadDiff = (loadByStaff.get(a) ?? 0) - (loadByStaff.get(b) ?? 0);
+          if (loadDiff !== 0) return loadDiff;
+          return a.localeCompare(b);
+        });
+        chosenStaffId = sortedFree[0];
       }
 
       const chosenStaff = await tx.staff.findUniqueOrThrow({

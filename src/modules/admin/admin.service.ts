@@ -187,5 +187,28 @@ export class AdminService {
       branchLimit: updated.branchLimit,
     };
   }
+
+  /** Mark or unmark a branch as Featured for discovery feeds */
+  async setBranchFeatured(branchId: string, isFeatured: boolean) {
+    const branch = await this.prisma.branch.findUnique({ where: { id: branchId } });
+    if (!branch) {
+      throw new NotFoundException({
+        code: 'BRANCH_NOT_FOUND',
+        message: 'Branch not found',
+      });
+    }
+
+    const updated = await this.prisma.branch.update({
+      where: { id: branchId },
+      data: { isFeatured },
+      select: { id: true, isFeatured: true },
+    });
+
+    return {
+      message: `Branch ${isFeatured ? 'marked as Featured' : 'removed from Featured'} successfully`,
+      branchId: updated.id,
+      isFeatured: updated.isFeatured,
+    };
+  }
 }
 

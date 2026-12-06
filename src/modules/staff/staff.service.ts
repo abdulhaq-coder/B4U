@@ -1322,7 +1322,7 @@ export class StaffService {
   async listPublicBranchStaff(branchId: string, query: PublicBranchStaffQueryDto) {
     const branch = await this.prisma.branch.findUnique({
       where: { id: branchId },
-      select: { id: true, status: true },
+      select: { id: true, brandId: true, status: true, ratingAvg: true },
     });
 
     if (!branch || branch.status !== BranchStatus.APPROVED) {
@@ -1332,33 +1332,117 @@ export class StaffService {
       });
     }
 
-    const staffMembers = await this.prisma.staff.findMany({
-      where: {
-        branchId: branch.id,
-        deletedAt: null,
-        isOnline: true,
-        ...(query.serviceId
-          ? {
-              services: {
-                some: {
-                  serviceId: query.serviceId,
-                  service: {
-                    isActive: true,
-                    branchOverrides: { none: { branchId: branch.id, isAvailable: false } },
+    if (query.dealId) {
+      const now = new Date();
+      const deal = await this.prisma.deal.findUnique({
+        where: { id: query.dealId },
+        select: {
+          id: true,
+          brandId: true,
+          isActive: true,
+          startsAt: true,
+          endsAt: true,
+          branches: { select: { branchId: true } },
+        },
+      });
+
+      const isBranchAllowed =
+        deal !== null &&
+        (deal.branches.length === 0 || deal.branches.some((b) => b.branchId === branch.id));
+      const isWithinWindow =
+        deal !== null &&
+        (!deal.startsAt || deal.startsAt <= now) &&
+        (!deal.endsAt || deal.endsAt >= now);
+
+      if (!deal || deal.brandId !== branch.brandId || !deal.isActive || !isBranchAllowed || !isWithinWindow) {
+        throw new BadRequestException({
+          code: 'INVALID_DEAL',
+          message: 'Selected deal is invalid, inactive, or not available at this branch',
+        });
+      }
+    }
+
+    const requiredServiceIds = [
+      ...new Set([
+        ...(query.serviceId ? [query.serviceId] : []),
+        ...(query.serviceIds ?? []),
+      ]),
+    ];
+
+    const [allOnlineRoles, staffMembers] = await Promise.all([
+      this.prisma.staff.findMany({
+        where: {
+          branchId: branch.id,
+          deletedAt: null,
+          isOnline: true,
+        },
+        select: { title: true },
+      }),
+      this.prisma.staff.findMany({
+        where: {
+          branchId: branch.id,
+          deletedAt: null,
+          isOnline: true,
+          ...(query.roleTitle
+            ? { title: { equals: query.roleTitle, mode: 'insensitive' } }
+            : {}),
+          ...(requiredServiceIds.length > 0
+            ? {
+                AND: requiredServiceIds.map((sid) => ({
+                  services: {
+                    some: {
+                      serviceId: sid,
+                      service: {
+                        isActive: true,
+                        branchOverrides: { none: { branchId: branch.id, isAvailable: false } },
+                      },
+                    },
                   },
-                },
-              },
-            }
-          : {}),
-      },
-      orderBy: [{ fullName: 'asc' }],
-      select: buildPublicStaffSelect(branch.id),
-    });
+                })),
+              }
+            : {}),
+        },
+        orderBy: [{ fullName: 'asc' }],
+        select: buildPublicStaffSelect(branch.id),
+      }),
+    ]);
+
+    const availableRoles = [
+      ...new Set(
+        allOnlineRoles
+          .map((row) => row.title.trim())
+          .filter((title) => title.length > 0),
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+
+    const staffIds = staffMembers.map((s) => s.id);
+    const completedCounts =
+      staffIds.length > 0
+        ? await this.prisma.booking.groupBy({
+            by: ['staffId'],
+            where: {
+              staffId: { in: staffIds },
+              status: BookingStatus.COMPLETED,
+            },
+            _count: { _all: true },
+          })
+        : [];
+
+    const completedByStaff = new Map<string, number>();
+    for (const row of completedCounts) {
+      completedByStaff.set(row.staffId, row._count._all);
+    }
 
     return {
       branchId: branch.id,
       total: staffMembers.length,
-      data: staffMembers.map(mapPublicStaff),
+      availableRoles,
+      data: staffMembers.map((staff) =>
+        mapPublicStaff(staff, {
+          completedBookingsCount: completedByStaff.get(staff.id) ?? 0,
+          ratingAvg: branch.ratingAvg,
+        }),
+      ),
     };
   }
 

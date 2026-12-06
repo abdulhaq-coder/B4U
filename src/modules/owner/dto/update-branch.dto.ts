@@ -6,6 +6,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -138,4 +139,12 @@ export class UpdateBranchDto {
   @ArrayUnique({ message: 'Duplicate image IDs are not allowed' })
   @IsUUID('4', { each: true })
   imageIds?: string[];
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'When true, new customer APP bookings at this branch are automatically CONFIRMED instead of PENDING',
+  })
+  @IsOptional()
+  @IsBoolean()
+  autoConfirmBookings?: boolean;
 }

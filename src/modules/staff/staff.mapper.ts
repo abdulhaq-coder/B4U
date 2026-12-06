@@ -249,7 +249,10 @@ export function mapBookingToEarningsRecord(booking: StaffBookingRecordInput) {
   };
 }
 
-export function mapPublicStaff(staff: PublicStaffRow) {
+export function mapPublicStaff(
+  staff: PublicStaffRow,
+  extra?: { completedBookingsCount?: number; ratingAvg?: number },
+) {
   const services = staff.services.map((assignment) => ({
     serviceId: assignment.service.id,
     name: assignment.service.name,
@@ -265,6 +268,8 @@ export function mapPublicStaff(staff: PublicStaffRow) {
     fullName: staff.fullName,
     title: staff.title,
     avatarUrl: staff.avatar ? mediaUrl(staff.avatar.key) : null,
+    completedBookingsCount: extra?.completedBookingsCount ?? 0,
+    ratingAvg: extra?.ratingAvg ?? 0,
     specialties,
     services,
   };
