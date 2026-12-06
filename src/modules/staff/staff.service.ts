@@ -1440,7 +1440,7 @@ export class StaffService {
       data: staffMembers.map((staff) =>
         mapPublicStaff(staff, {
           completedBookingsCount: completedByStaff.get(staff.id) ?? 0,
-          ratingAvg: branch.ratingAvg,
+          ratingAvg: staff.reviewsCount > 0 ? Number(staff.ratingAvg) : branch.ratingAvg,
         }),
       ),
     };

@@ -54,4 +54,27 @@ export class UpdateReviewDto {
   @ValidateIf((o: UpdateReviewDto) => o.dealId !== null && o.dealId !== undefined)
   @IsUUID()
   dealId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Updated stylist star rating from 1 to 5 (for booking reviews with a linked stylist)',
+    minimum: 1,
+    maximum: 5,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  staffRating?: number;
+
+  @ApiPropertyOptional({
+    description: 'Updated stylist review comment (up to 1000 characters)',
+    maxLength: 1000,
+    nullable: true,
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @ValidateIf((o: UpdateReviewDto) => o.staffComment !== null && o.staffComment !== undefined)
+  @IsString()
+  @MaxLength(1000)
+  staffComment?: string | null;
 }

@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
@@ -22,6 +24,7 @@ import { ListBranchCatalogQueryDto } from './dto/list-branch-catalog-query.dto';
 import { ListBranchDealsQueryDto } from './dto/list-branch-deals-query.dto';
 import { ListBranchReviewsQueryDto } from './dto/list-branch-reviews-query.dto';
 import { ListBranchServicesQueryDto } from './dto/list-branch-services-query.dto';
+import { ListSavedSalonsQueryDto } from './dto/list-saved-salons-query.dto';
 import { ReviewsService } from './reviews.service';
 import { SalonsService } from './salons.service';
 
@@ -48,6 +51,18 @@ export class SalonsController {
     return this.salons.exploreSalons(query, viewer);
   }
 
+  @ApiBearerAuth()
+  @AllowIncompleteProfile()
+  @Get('saved')
+  @ApiOperation({
+    summary: 'List authenticated user saved (favorite) salons ordered by most recently saved',
+  })
+  @ApiResponse({ status: 200, description: 'Paginated list of saved approved salons' })
+  @ApiResponse({ status: 400, description: 'Invalid coordinates or pagination parameters' })
+  listSaved(@CurrentUser() user: AuthUser, @Query() query: ListSavedSalonsQueryDto) {
+    return this.salons.listSavedSalons(user.id, query);
+  }
+
   @OptionalAuth()
   @AllowIncompleteProfile()
   @Get(':branchId')
@@ -61,6 +76,23 @@ export class SalonsController {
     @CurrentUser() viewer?: AuthUser,
   ) {
     return this.salons.getSalonProfile(branchId, viewer);
+  }
+
+  @ApiBearerAuth()
+  @AllowIncompleteProfile()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @HttpCode(HttpStatus.OK)
+  @Post(':branchId/save')
+  @ApiOperation({
+    summary: 'Toggle save (favorite) status on an approved salon branch',
+  })
+  @ApiResponse({ status: 200, description: 'Salon save status toggled' })
+  @ApiResponse({ status: 404, description: 'Approved salon branch not found' })
+  toggleSave(
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.salons.toggleSaveSalon(branchId, user.id);
   }
 
   @OptionalAuth()

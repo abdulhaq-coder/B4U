@@ -15,9 +15,11 @@ import {
   PaymentMethod,
   PaymentStatus,
   Prisma,
+  ReviewStatus,
   WorkLogStatus,
 } from '@prisma/client';
 import { randomBytes } from 'crypto';
+import { mediaUrl } from '../../common/utils/media-url.util';
 import { toE164 } from '../../common/utils/phone.util';
 import {
   addDaysToDateString,
@@ -40,8 +42,10 @@ import { formatBranchDisplayName } from '../staff/staff.mapper';
 import { BOOKING_DETAIL_INCLUDE, mapBooking } from './bookings.mapper';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CompleteBookingDto } from './dto/complete-booking.dto';
+import { CreateBookingReviewDto } from './dto/create-booking-review.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { CreateWalkInBookingDto } from './dto/create-walkin-booking.dto';
+import { CustomerRescheduleBookingDto } from './dto/customer-reschedule-booking.dto';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import { GetAvailabilityCalendarQueryDto } from './dto/get-availability-calendar-query.dto';
 import { GetSlotsQueryDto } from './dto/get-slots-query.dto';
@@ -1347,6 +1351,541 @@ export class BookingsService {
     });
 
     return mapBooking(updated, false);
+  }
+
+  async customerRescheduleBooking(
+    customerId: string,
+    bookingId: string,
+    dto: CustomerRescheduleBookingDto,
+  ) {
+    if (!isValidDateString(dto.date)) {
+      throw new BadRequestException({
+        code: 'INVALID_DATE',
+        message: 'date must be a valid calendar date in YYYY-MM-DD format',
+      });
+    }
+
+    const startMin = parseTimeToMinutes(dto.startTime, false);
+    if (startMin === null) {
+      throw new BadRequestException({
+        code: 'INVALID_TIME',
+        message: 'startTime must be a valid 24-hour HH:mm time',
+      });
+    }
+
+    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+    const MAX_CUSTOMER_RESCHEDULES = 3;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.booking.findUnique({
+        where: { id: bookingId },
+        select: {
+          id: true,
+          brandId: true,
+          branchId: true,
+          staffId: true,
+          customerId: true,
+          status: true,
+          startsAt: true,
+          totalDurationMin: true,
+          totalPrice: true,
+          rescheduleCount: true,
+          branch: { select: { timezone: true } },
+          items: {
+            select: {
+              id: true,
+              serviceId: true,
+              unitPrice: true,
+            },
+          },
+        },
+      });
+
+      if (!existing || existing.customerId !== customerId) {
+        throw new NotFoundException({
+          code: 'BOOKING_NOT_FOUND',
+          message: 'Booking not found',
+        });
+      }
+
+      if (
+        existing.status !== BookingStatus.PENDING &&
+        existing.status !== BookingStatus.CONFIRMED
+      ) {
+        throw new ConflictException({
+          code: 'INVALID_BOOKING_TRANSITION',
+          message: `Cannot reschedule a booking with status ${existing.status}`,
+        });
+      }
+
+      const now = new Date();
+      if (existing.startsAt.getTime() - now.getTime() < TWO_HOURS_MS) {
+        throw new ConflictException({
+          code: 'RESCHEDULE_CUTOFF_PASSED',
+          message:
+            'Bookings cannot be rescheduled within 2 hours of the start time. Please contact the salon.',
+        });
+      }
+
+      if (existing.rescheduleCount >= MAX_CUSTOMER_RESCHEDULES) {
+        throw new ConflictException({
+          code: 'RESCHEDULE_LIMIT_REACHED',
+          message:
+            'Bookings can be self-rescheduled at most 3 times. Please contact the salon.',
+        });
+      }
+
+      const targetStaffId = dto.staffId ?? existing.staffId;
+      const staffChanged = targetStaffId !== existing.staffId;
+
+      const locked = await tx.$queryRaw<
+        Array<{ id: string; branchId: string; deletedAt: Date | null; isOnline: boolean }>
+      >`
+        SELECT "id", "branchId", "deletedAt", "isOnline"
+        FROM "staff_members"
+        WHERE "id" = ${targetStaffId}
+        FOR UPDATE
+      `;
+      const staffRow = locked[0];
+      if (
+        !staffRow ||
+        staffRow.branchId !== existing.branchId ||
+        staffRow.deletedAt !== null ||
+        (staffChanged && !staffRow.isOnline)
+      ) {
+        throw new NotFoundException({
+          code: 'STAFF_NOT_FOUND',
+          message: 'Selected staff member is not available at this branch',
+        });
+      }
+
+      if (staffChanged) {
+        const serviceIds = [
+          ...new Set(
+            existing.items
+              .map((item) => item.serviceId)
+              .filter((sid): sid is string => sid !== null),
+          ),
+        ];
+
+        if (serviceIds.length > 0) {
+          const assignedCount = await tx.staffService.count({
+            where: {
+              staffId: targetStaffId,
+              serviceId: { in: serviceIds },
+            },
+          });
+          if (assignedCount !== serviceIds.length) {
+            throw new BadRequestException({
+              code: 'STAFF_NOT_ASSIGNED_TO_SERVICE',
+              message: 'Selected staff member is not assigned to all services in this booking',
+            });
+          }
+        }
+      }
+
+      const newStartsAt = localDateTimeToUtc(dto.date, startMin, existing.branch.timezone);
+      if (newStartsAt <= now) {
+        throw new BadRequestException({
+          code: 'PAST_TIME_SLOT',
+          message: 'New booking time slot must be in the future',
+        });
+      }
+
+      const endMin = startMin + existing.totalDurationMin;
+      const weekday = getWeekdayForDateString(dto.date);
+      const [hours, holidays] = await Promise.all([
+        tx.branchHours.findUnique({
+          where: { branchId_day: { branchId: existing.branchId, day: weekday } },
+          select: { opensAtMin: true, closesAtMin: true },
+        }),
+        tx.branchHoliday.findMany({
+          where: { branchId: existing.branchId, date: dto.date },
+          select: {
+            isFullDay: true,
+            closedFromMinute: true,
+            closedToMinute: true,
+            reason: true,
+          },
+        }),
+      ]);
+
+      if (!hours) {
+        throw new BadRequestException({
+          code: 'BRANCH_CLOSED',
+          message: 'Salon branch is closed on the selected day',
+        });
+      }
+      if (startMin < hours.opensAtMin || endMin > hours.closesAtMin) {
+        throw new BadRequestException({
+          code: 'OUTSIDE_OPERATING_HOURS',
+          message: 'Selected time slot falls outside the salon branch operating hours',
+        });
+      }
+
+      const blockingHoliday = holidays.find((h) => {
+        if (h.isFullDay) return true;
+        if (h.closedFromMinute === null || h.closedToMinute === null) return false;
+        return h.closedFromMinute < endMin && h.closedToMinute > startMin;
+      });
+      if (blockingHoliday) {
+        throw new ConflictException({
+          code: 'BRANCH_HOLIDAY',
+          message: blockingHoliday.reason || 'Branch is closed for a holiday during this time',
+        });
+      }
+
+      const newEndsAt = new Date(newStartsAt.getTime() + existing.totalDurationMin * 60_000);
+
+      const [overlappingTimeOff, overlappingBooking] = await Promise.all([
+        tx.staffTimeOff.findFirst({
+          where: {
+            staffId: targetStaffId,
+            startsAt: { lt: newEndsAt },
+            endsAt: { gt: newStartsAt },
+          },
+          select: { id: true },
+        }),
+        tx.booking.findFirst({
+          where: {
+            id: { not: existing.id },
+            staffId: targetStaffId,
+            status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+            startsAt: { lt: newEndsAt },
+            endsAt: { gt: newStartsAt },
+          },
+          select: { id: true },
+        }),
+      ]);
+
+      if (overlappingTimeOff) {
+        throw new ConflictException({
+          code: 'STAFF_ON_TIME_OFF',
+          message: 'Selected staff member is on leave or break during this time',
+        });
+      }
+      if (overlappingBooking) {
+        throw new ConflictException({
+          code: 'SLOT_ALREADY_BOOKED',
+          message: 'Selected time slot is already booked for this staff member',
+        });
+      }
+
+      const recalculated = staffChanged
+        ? await this.recalculateStaffCommission(
+            tx,
+            targetStaffId,
+            existing.items,
+            existing.totalPrice,
+          )
+        : null;
+
+      const updateResult = await tx.booking.updateMany({
+        where: {
+          id: existing.id,
+          customerId,
+          status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+          rescheduleCount: { lt: MAX_CUSTOMER_RESCHEDULES },
+        },
+        data: {
+          startsAt: newStartsAt,
+          endsAt: newEndsAt,
+          staffId: targetStaffId,
+          rescheduledAt: now,
+          rescheduleCount: { increment: 1 },
+          reminder24hSentAt: null,
+          reminder2hSentAt: null,
+          ...(recalculated
+            ? {
+                earningTypeSnapshot: recalculated.earningTypeSnapshot,
+                commissionTotal: recalculated.commissionTotal,
+              }
+            : {}),
+        },
+      });
+
+      if (updateResult.count === 0) {
+        throw new ConflictException({
+          code: 'INVALID_BOOKING_TRANSITION',
+          message: 'Booking could not be rescheduled because its status changed',
+        });
+      }
+
+      if (recalculated) {
+        for (const item of recalculated.itemUpdates) {
+          await tx.bookingItem.update({
+            where: { id: item.id },
+            data: {
+              commissionPercent: item.commissionPercent,
+              commissionAmount: item.commissionAmount,
+            },
+          });
+        }
+      }
+
+      return tx.booking.findUniqueOrThrow({
+        where: { id: existing.id },
+        include: BOOKING_DETAIL_INCLUDE,
+      });
+    });
+
+    const local = getLocalPartsInTimezone(updated.startsAt, updated.branch.timezone);
+    const reasonSuffix = dto.reason ? ` Note: ${dto.reason}` : '';
+    await this.notifications.notify({
+      userId: updated.branch.brand.ownerId,
+      type: NotificationType.BOOKING_RESCHEDULED,
+      title: 'Booking Rescheduled by Customer',
+      body: `${updated.customerName} rescheduled booking ${updated.bookingCode} to ${local.dateStr} at ${local.timeHHmm} with ${updated.staff.fullName}.${reasonSuffix}`,
+      data: {
+        bookingId: updated.id,
+        bookingCode: updated.bookingCode,
+        branchId: updated.branchId,
+        staffId: updated.staffId,
+        startsAt: updated.startsAt.toISOString(),
+        reason: dto.reason ?? null,
+      },
+    });
+
+    return mapBooking(updated, false);
+  }
+
+  async createBookingReview(
+    customerId: string,
+    bookingId: string,
+    dto: CreateBookingReviewDto,
+  ) {
+    let result: {
+      review: {
+        id: string;
+        bookingId: string | null;
+        branchId: string;
+        staffId: string | null;
+        rating: number;
+        comment: string;
+        staffRating: number | null;
+        staffComment: string | null;
+        isVerifiedBooking: boolean;
+        status: ReviewStatus;
+        createdAt: Date;
+        updatedAt: Date;
+        author: { id: string; fullName: string; avatar: { key: string } | null };
+        staff: { id: string; fullName: string; title: string } | null;
+        service: { id: string; name: string } | null;
+        deal: { id: string; name: string } | null;
+      };
+      bookingCode: string;
+      customerName: string;
+      ownerId: string;
+      salonName: string;
+      branchRatingAvg: number;
+      branchReviewsCount: number;
+      staffRatingAvg: number | null;
+      staffReviewsCount: number | null;
+    };
+
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const booking = await tx.booking.findUnique({
+          where: { id: bookingId },
+          select: {
+            id: true,
+            bookingCode: true,
+            customerId: true,
+            customerName: true,
+            branchId: true,
+            staffId: true,
+            status: true,
+            branch: {
+              select: {
+                id: true,
+                name: true,
+                brand: { select: { name: true, ownerId: true } },
+              },
+            },
+            staff: {
+              select: {
+                id: true,
+                ratingAvg: true,
+                reviewsCount: true,
+              },
+            },
+            items: {
+              orderBy: [{ sortOrder: 'asc' }],
+              select: { serviceId: true, dealId: true },
+            },
+            review: { select: { id: true } },
+          },
+        });
+
+        if (!booking || booking.customerId !== customerId) {
+          throw new NotFoundException({
+            code: 'BOOKING_NOT_FOUND',
+            message: 'Booking not found',
+          });
+        }
+
+        if (booking.status !== BookingStatus.COMPLETED) {
+          throw new ConflictException({
+            code: 'BOOKING_NOT_COMPLETED',
+            message: 'Only completed bookings can be reviewed',
+          });
+        }
+
+        if (booking.review) {
+          throw new ConflictException({
+            code: 'BOOKING_ALREADY_REVIEWED',
+            message: 'You have already reviewed this booking',
+          });
+        }
+
+        const firstServiceId =
+          booking.items.find((item) => item.serviceId !== null)?.serviceId ?? null;
+        const firstDealId =
+          booking.items.find((item) => item.dealId !== null)?.dealId ?? null;
+
+        const created = await tx.review.create({
+          data: {
+            bookingId: booking.id,
+            branchId: booking.branchId,
+            authorId: customerId,
+            staffId: booking.staffId,
+            serviceId: firstServiceId,
+            dealId: firstDealId,
+            rating: dto.rating,
+            comment: dto.comment?.trim() ?? '',
+            staffRating: dto.staffRating ?? null,
+            staffComment: dto.staffComment?.trim() ? dto.staffComment.trim() : null,
+            isVerifiedBooking: true,
+          },
+          include: {
+            author: {
+              select: {
+                id: true,
+                fullName: true,
+                avatar: { select: { key: true } },
+              },
+            },
+            staff: {
+              select: { id: true, fullName: true, title: true },
+            },
+            service: {
+              select: { id: true, name: true },
+            },
+            deal: {
+              select: { id: true, name: true },
+            },
+          },
+        });
+
+        const branchAgg = await tx.review.aggregate({
+          where: { branchId: booking.branchId, status: ReviewStatus.PUBLISHED },
+          _avg: { rating: true },
+          _count: { _all: true },
+        });
+        const branchRatingAvg = branchAgg._avg.rating
+          ? Math.round(branchAgg._avg.rating * 100) / 100
+          : 0;
+        const branchReviewsCount = branchAgg._count._all;
+
+        await tx.branch.update({
+          where: { id: booking.branchId },
+          data: { ratingAvg: branchRatingAvg, reviewsCount: branchReviewsCount },
+        });
+
+        let staffRatingAvg: number | null = booking.staff
+          ? Number(booking.staff.ratingAvg)
+          : null;
+        let staffReviewsCount: number | null = booking.staff
+          ? booking.staff.reviewsCount
+          : null;
+
+        if (booking.staffId && dto.staffRating !== undefined) {
+          const staffAgg = await tx.review.aggregate({
+            where: {
+              staffId: booking.staffId,
+              status: ReviewStatus.PUBLISHED,
+              staffRating: { not: null },
+            },
+            _avg: { staffRating: true },
+            _count: { _all: true },
+          });
+          staffRatingAvg = staffAgg._avg.staffRating
+            ? Math.round(staffAgg._avg.staffRating * 100) / 100
+            : 0;
+          staffReviewsCount = staffAgg._count._all;
+
+          await tx.staff.update({
+            where: { id: booking.staffId },
+            data: { ratingAvg: staffRatingAvg, reviewsCount: staffReviewsCount },
+          });
+        }
+
+        return {
+          review: created,
+          bookingCode: booking.bookingCode,
+          customerName: booking.customerName,
+          ownerId: booking.branch.brand.ownerId,
+          salonName: formatBranchDisplayName(booking.branch.brand.name, booking.branch.name),
+          branchRatingAvg,
+          branchReviewsCount,
+          staffRatingAvg,
+          staffReviewsCount,
+        };
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({
+          code: 'BOOKING_ALREADY_REVIEWED',
+          message: 'You have already reviewed this booking',
+        });
+      }
+      throw err;
+    }
+
+    await this.notifications.notify({
+      userId: result.ownerId,
+      type: NotificationType.REVIEW_RECEIVED,
+      title: 'New Verified Booking Review',
+      body: `${result.customerName} rated ${result.salonName} ${dto.rating}/5 for booking ${result.bookingCode}.`,
+      data: {
+        reviewId: result.review.id,
+        bookingId: result.review.bookingId,
+        bookingCode: result.bookingCode,
+        branchId: result.review.branchId,
+        staffId: result.review.staffId,
+        rating: result.review.rating,
+        staffRating: result.review.staffRating,
+      },
+    });
+
+    return {
+      id: result.review.id,
+      bookingId: result.review.bookingId,
+      branchId: result.review.branchId,
+      rating: result.review.rating,
+      comment: result.review.comment,
+      staffId: result.review.staffId,
+      staffRating: result.review.staffRating,
+      staffComment: result.review.staffComment,
+      isVerifiedBooking: result.review.isVerifiedBooking,
+      status: result.review.status,
+      author: {
+        id: result.review.author.id,
+        fullName: result.review.author.fullName,
+        avatarUrl: result.review.author.avatar
+          ? mediaUrl(result.review.author.avatar.key)
+          : null,
+      },
+      staff: result.review.staff,
+      service: result.review.service,
+      deal: result.review.deal,
+      branchRatingAvg: result.branchRatingAvg,
+      branchReviewsCount: result.branchReviewsCount,
+      staffRatingAvg: result.staffRatingAvg,
+      staffReviewsCount: result.staffReviewsCount,
+      createdAt: result.review.createdAt,
+      updatedAt: result.review.updatedAt,
+    };
   }
 
   async rescheduleBooking(ownerId: string, bookingId: string, dto: RescheduleBookingDto) {

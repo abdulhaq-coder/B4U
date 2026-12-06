@@ -16,7 +16,9 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
 import { BookingsService } from './bookings.service';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
+import { CreateBookingReviewDto } from './dto/create-booking-review.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { CustomerRescheduleBookingDto } from './dto/customer-reschedule-booking.dto';
 import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
 
 @ApiTags('Customer Bookings')
@@ -69,5 +71,48 @@ export class CustomerBookingsController {
     @Body() dto: CancelBookingDto,
   ) {
     return this.bookingsService.customerCancelBooking(user.id, id, dto);
+  }
+
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Patch(':id/reschedule')
+  @ApiOperation({
+    summary:
+      'Self-reschedule a PENDING or CONFIRMED customer booking (enforces 2-hour cutoff, max 3 reschedules, hours/holidays/time-off & row-locked double-booking prevention)',
+  })
+  @ApiResponse({ status: 200, description: 'Booking rescheduled and salon owner notified' })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid date/time, past slot, outside operating hours, or staff not assigned to service',
+  })
+  @ApiResponse({ status: 404, description: 'Booking or requested staff not found' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Invalid status, 2-hour cutoff passed, max 3 reschedules reached, holiday, staff time-off, or slot already booked',
+  })
+  reschedule(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CustomerRescheduleBookingDto,
+  ) {
+    return this.bookingsService.customerRescheduleBooking(user.id, id, dto);
+  }
+
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Post(':id/review')
+  @ApiOperation({
+    summary:
+      'Submit a verified dual Salon + Stylist review for a COMPLETED customer booking and update branch & staff rating aggregates',
+  })
+  @ApiResponse({ status: 201, description: 'Verified booking review created and ratings updated' })
+  @ApiResponse({ status: 400, description: 'Invalid rating or comment payload' })
+  @ApiResponse({ status: 404, description: 'Booking not found' })
+  @ApiResponse({ status: 409, description: 'Booking is not COMPLETED or has already been reviewed' })
+  createReview(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateBookingReviewDto,
+  ) {
+    return this.bookingsService.createBookingReview(user.id, id, dto);
   }
 }

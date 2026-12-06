@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { BookingStatus, Prisma } from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
 import { getLocalPartsInTimezone } from '../../common/utils/time.util';
 import { formatBranchDisplayName } from '../staff/staff.mapper';
@@ -41,6 +41,16 @@ export const BOOKING_DETAIL_INCLUDE = {
   },
   items: {
     orderBy: [{ sortOrder: 'asc' as const }],
+  },
+  review: {
+    select: {
+      id: true,
+      rating: true,
+      comment: true,
+      staffRating: true,
+      staffComment: true,
+      createdAt: true,
+    },
   },
 } as const satisfies Prisma.BookingInclude;
 
@@ -134,6 +144,9 @@ export function mapBooking(booking: BookingWithDetails, includeOwnerFields = tru
     noShowAt: booking.noShowAt,
     rescheduledAt: booking.rescheduledAt,
     rescheduleCount: booking.rescheduleCount,
+    hasReviewed: Boolean(booking.review),
+    canReview: booking.status === BookingStatus.COMPLETED && !booking.review,
+    review: booking.review ?? null,
     createdAt: booking.createdAt,
     updatedAt: booking.updatedAt,
   };

@@ -152,6 +152,7 @@ enum NotificationType {
   BOOKING_RESCHEDULED
   BOOKING_NO_SHOW
   BOOKING_REMINDER
+  REVIEW_RECEIVED
   REVIEW_REPLIED
   PAYMENT_RECEIVED
   SYSTEM
@@ -238,6 +239,7 @@ model User {
   notifications    Notification[]
   deviceTokens     DeviceToken[]
   salonClients     SalonClient[]
+  savedSalons      SavedSalon[]
 
   @@index([cityId])
   @@map("users")
@@ -404,6 +406,7 @@ model Branch {
   staffTimeOffs    StaffTimeOff[]
   promoCodes       PromoCode[]
   expenses         BranchExpense[]
+  savedSalons      SavedSalon[]
 
   @@index([brandId])
   @@index([cityId, status])
@@ -688,18 +691,38 @@ model DealBranch {
   @@map("deal_branches")
 }
 
+model SavedSalon {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, branchId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([branchId])
+  @@map("saved_salons")
+}
+
 model Review {
   id                String       @id @default(uuid())
+  bookingId         String?      @unique
+  booking           Booking?     @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   branchId          String
   branch            Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
   authorId          String
   author            User         @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  staffId           String?
+  staff             Staff?       @relation(fields: [staffId], references: [id], onDelete: SetNull)
   serviceId         String?
   service           Service?     @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   dealId            String?
   deal              Deal?        @relation(fields: [dealId], references: [id], onDelete: SetNull)
   rating            Int
   comment           String
+  staffRating       Int?
+  staffComment      String?      @db.VarChar(1000)
   isVerifiedBooking Boolean      @default(false)
   status            ReviewStatus @default(PUBLISHED)
   ownerReply        String?      @db.VarChar(1000)
@@ -708,9 +731,10 @@ model Review {
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
-  @@unique([branchId, authorId])
   @@index([branchId, status, createdAt(sort: Desc)])
   @@index([branchId, status, rating])
+  @@index([branchId, authorId])
+  @@index([staffId, status, createdAt(sort: Desc)])
   @@index([serviceId, status])
   @@index([dealId, status])
   @@index([authorId, createdAt(sort: Desc)])
@@ -731,6 +755,8 @@ model Staff {
   earningType              EarningType @default(SALARY)
   baseSalary               Int         @default(0)
   defaultCommissionPercent Int         @default(0)
+  ratingAvg                Decimal     @default(0) @db.Decimal(3, 2)
+  reviewsCount             Int         @default(0)
   isOnline                 Boolean     @default(true)
   deletedAt                DateTime?
   createdAt                DateTime    @default(now())
@@ -740,6 +766,7 @@ model Staff {
   workLogs           StaffWorkLog[]
   posts              Post[]
   bookings           Booking[]
+  reviews            Review[]
   timeOffs           StaffTimeOff[]
   preferredByClients SalonClient[]
 
@@ -840,7 +867,8 @@ model Booking {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  items BookingItem[]
+  items  BookingItem[]
+  review Review?
 
   @@index([staffId, status, startsAt, endsAt])
   @@index([branchId, status, startsAt])

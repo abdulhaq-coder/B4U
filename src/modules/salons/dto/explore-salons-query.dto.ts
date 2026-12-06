@@ -100,7 +100,8 @@ export class ExploreSalonsQueryDto extends PaginationQueryDto {
   type?: SalonType;
 
   @ApiPropertyOptional({
-    description: 'Case-insensitive search across brand name, branch name, service name, or deal name',
+    description:
+      'Case-insensitive search across brand name, branch name/address, active service name, deal name, or active stylist name/title',
     maxLength: 80,
   })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() || undefined : value))

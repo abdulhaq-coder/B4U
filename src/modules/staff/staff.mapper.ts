@@ -50,6 +50,8 @@ export function buildPublicStaffSelect(branchId: string) {
     id: true,
     fullName: true,
     title: true,
+    ratingAvg: true,
+    reviewsCount: true,
     avatar: { select: { key: true } },
     services: {
       where: {
@@ -128,6 +130,8 @@ export function mapOwnerStaff(staff: StaffWithDetails) {
     earningType: staff.earningType,
     baseSalary: staff.baseSalary,
     defaultCommissionPercent: staff.defaultCommissionPercent,
+    ratingAvg: Number(staff.ratingAvg),
+    reviewsCount: staff.reviewsCount,
     currency: staff.branch.currency,
     isOnline: staff.isOnline,
     isArchived: staff.deletedAt !== null,
