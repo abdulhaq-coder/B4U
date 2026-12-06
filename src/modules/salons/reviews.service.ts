@@ -5,12 +5,23 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BranchStatus, Prisma, ReviewStatus, Role } from '@prisma/client';
+import {
+  BookingStatus,
+  BranchStatus,
+  NotificationType,
+  Prisma,
+  ReviewStatus,
+  Role,
+} from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
+import { NotificationsService } from '../notifications/notifications.service';
+import { formatBranchDisplayName } from '../staff/staff.mapper';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { ListBranchReviewsQueryDto } from './dto/list-branch-reviews-query.dto';
+import { ListOwnerReviewsQueryDto } from './dto/list-owner-reviews-query.dto';
+import { ReplyReviewDto } from './dto/reply-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 
 const REVIEW_INCLUDE = {
@@ -31,9 +42,23 @@ const REVIEW_INCLUDE = {
 
 type ReviewWithDetails = Prisma.ReviewGetPayload<{ include: typeof REVIEW_INCLUDE }>;
 
+const OWNER_REVIEW_INCLUDE = {
+  ...REVIEW_INCLUDE,
+  branch: {
+    select: {
+      id: true,
+      name: true,
+      brand: { select: { name: true } },
+    },
+  },
+} as const satisfies Prisma.ReviewInclude;
+
 @Injectable()
 export class ReviewsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async listBranchReviews(branchId: string, query: ListBranchReviewsQueryDto) {
     const branch = await this.prisma.branch.findUnique({
@@ -121,6 +146,15 @@ export class ReviewsService {
 
     await this.validateServiceAndDeal(branch.brandId, dto.serviceId, dto.dealId);
 
+    const hasCompletedBooking =
+      (await this.prisma.booking.count({
+        where: {
+          branchId: branch.id,
+          customerId,
+          status: BookingStatus.COMPLETED,
+        },
+      })) > 0;
+
     try {
       const result = await this.prisma.$transaction(async (tx) => {
         const created = await tx.review.create({
@@ -131,6 +165,7 @@ export class ReviewsService {
             dealId: dto.dealId ?? null,
             rating: dto.rating,
             comment: dto.comment,
+            isVerifiedBooking: hasCompletedBooking,
           },
           include: REVIEW_INCLUDE,
         });
@@ -238,6 +273,197 @@ export class ReviewsService {
   }
 
   // ---------------------------------------------------------------------------
+  // Owner Reviews & Replies
+  // ---------------------------------------------------------------------------
+
+  async listOwnerReviews(ownerId: string, query: ListOwnerReviewsQueryDto) {
+    const brand = await this.prisma.brand.findUnique({
+      where: { ownerId },
+      select: { id: true },
+    });
+
+    if (!brand) {
+      return {
+        summary: { total: 0, unrepliedCount: 0, avgRating: 0 },
+        total: 0,
+        page: query.page,
+        limit: query.limit,
+        totalPages: 0,
+        data: [],
+      };
+    }
+
+    if (query.branchId) {
+      const branch = await this.prisma.branch.findUnique({
+        where: { id: query.branchId },
+        select: { id: true, brandId: true },
+      });
+      if (!branch) {
+        throw new NotFoundException({
+          code: 'BRANCH_NOT_FOUND',
+          message: 'Branch not found',
+        });
+      }
+      if (branch.brandId !== brand.id) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'You do not own this branch',
+        });
+      }
+    }
+
+    const scopeWhere: Prisma.ReviewWhereInput = {
+      status: ReviewStatus.PUBLISHED,
+      branch: { brandId: brand.id },
+      ...(query.branchId ? { branchId: query.branchId } : {}),
+    };
+
+    const where: Prisma.ReviewWhereInput = {
+      ...scopeWhere,
+      ...(query.rating !== undefined ? { rating: query.rating } : {}),
+      ...(query.replied === 'replied'
+        ? { ownerReply: { not: null } }
+        : query.replied === 'unreplied'
+          ? { ownerReply: null }
+          : {}),
+    };
+
+    const [summaryAgg, unrepliedCount, total, rows] = await Promise.all([
+      this.prisma.review.aggregate({
+        where: scopeWhere,
+        _count: { _all: true },
+        _avg: { rating: true },
+      }),
+      this.prisma.review.count({
+        where: { ...scopeWhere, ownerReply: null },
+      }),
+      this.prisma.review.count({ where }),
+      this.prisma.review.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }],
+        skip: query.skip,
+        take: query.limit,
+        include: OWNER_REVIEW_INCLUDE,
+      }),
+    ]);
+
+    const avgRating = summaryAgg._avg.rating
+      ? Math.round(summaryAgg._avg.rating * 100) / 100
+      : 0;
+
+    return {
+      summary: {
+        total: summaryAgg._count._all,
+        unrepliedCount,
+        avgRating,
+      },
+      total,
+      page: query.page,
+      limit: query.limit,
+      totalPages: Math.ceil(total / query.limit),
+      data: rows.map((row) => ({
+        ...this.mapReview(row),
+        branch: {
+          id: row.branch.id,
+          name: row.branch.name,
+          displayName: formatBranchDisplayName(row.branch.brand.name, row.branch.name),
+        },
+      })),
+    };
+  }
+
+  async replyToReview(ownerId: string, reviewId: string, dto: ReplyReviewDto) {
+    const existing = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+      select: {
+        id: true,
+        branchId: true,
+        authorId: true,
+        branch: {
+          select: {
+            id: true,
+            name: true,
+            brand: { select: { name: true, ownerId: true } },
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'REVIEW_NOT_FOUND',
+        message: 'Review not found',
+      });
+    }
+    if (existing.branch.brand.ownerId !== ownerId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You do not own this review',
+      });
+    }
+
+    const updated = await this.prisma.review.update({
+      where: { id: reviewId },
+      data: {
+        ownerReply: dto.reply,
+        ownerRepliedAt: new Date(),
+        ownerRepliedById: ownerId,
+      },
+      include: REVIEW_INCLUDE,
+    });
+
+    const salonName = formatBranchDisplayName(existing.branch.brand.name, existing.branch.name);
+    const snippet = dto.reply.length > 120 ? `${dto.reply.slice(0, 120)}...` : dto.reply;
+    await this.notifications.notify({
+      userId: existing.authorId,
+      type: NotificationType.REVIEW_REPLIED,
+      title: 'Salon Replied to Your Review',
+      body: `${salonName} replied to your review: "${snippet}"`,
+      data: {
+        reviewId: updated.id,
+        branchId: existing.branchId,
+      },
+    });
+
+    return this.mapReview(updated);
+  }
+
+  async deleteReviewReply(ownerId: string, reviewId: string) {
+    const existing = await this.prisma.review.findUnique({
+      where: { id: reviewId },
+      select: {
+        id: true,
+        branch: { select: { brand: { select: { ownerId: true } } } },
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'REVIEW_NOT_FOUND',
+        message: 'Review not found',
+      });
+    }
+    if (existing.branch.brand.ownerId !== ownerId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You do not own this review',
+      });
+    }
+
+    const updated = await this.prisma.review.update({
+      where: { id: reviewId },
+      data: {
+        ownerReply: null,
+        ownerRepliedAt: null,
+        ownerRepliedById: null,
+      },
+      include: REVIEW_INCLUDE,
+    });
+
+    return this.mapReview(updated);
+  }
+
+  // ---------------------------------------------------------------------------
   // Private Helpers
   // ---------------------------------------------------------------------------
 
@@ -295,6 +521,8 @@ export class ReviewsService {
       comment: row.comment,
       isVerifiedBooking: row.isVerifiedBooking,
       status: row.status,
+      ownerReply: row.ownerReply,
+      ownerRepliedAt: row.ownerRepliedAt,
       author: {
         id: row.author.id,
         fullName: row.author.fullName,

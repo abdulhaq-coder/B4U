@@ -1,4 +1,26 @@
+import { Weekday } from '@prisma/client';
+
 const TIME_24H_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+const WEEKDAY_BY_UTC_DAY: readonly Weekday[] = [
+  Weekday.SUNDAY,
+  Weekday.MONDAY,
+  Weekday.TUESDAY,
+  Weekday.WEDNESDAY,
+  Weekday.THURSDAY,
+  Weekday.FRIDAY,
+  Weekday.SATURDAY,
+] as const;
+
+const WEEKDAY_MAP: Record<string, Weekday> = {
+  monday: Weekday.MONDAY,
+  tuesday: Weekday.TUESDAY,
+  wednesday: Weekday.WEDNESDAY,
+  thursday: Weekday.THURSDAY,
+  friday: Weekday.FRIDAY,
+  saturday: Weekday.SATURDAY,
+  sunday: Weekday.SUNDAY,
+};
 
 /**
  * Parses a strict 24-hour "HH:mm" string into minutes from midnight (0..1440).
@@ -224,4 +246,135 @@ export function getPeriodRangeUtc(
       timezone,
     ),
   };
+}
+
+/**
+ * Converts a local calendar date ("YYYY-MM-DD") and minutes from midnight (0..1440)
+ * in the given IANA timezone to an exact UTC Date (DST-safe).
+ */
+export function localDateTimeToUtc(
+  dateStr: string,
+  minutesFromMidnight: number,
+  timezone: string,
+): Date {
+  const parsed = parseYmd(dateStr);
+  if (!parsed) {
+    throw new RangeError(`Invalid date string "${dateStr}". Expected YYYY-MM-DD.`);
+  }
+  if (!Number.isInteger(minutesFromMidnight) || minutesFromMidnight < 0 || minutesFromMidnight > 1440) {
+    throw new RangeError(
+      `minutesFromMidnight must be an integer between 0 and 1440, received ${minutesFromMidnight}`,
+    );
+  }
+
+  const tz = resolveTimezone(timezone);
+  const targetAsUtcMs = Date.UTC(
+    parsed.year,
+    parsed.month - 1,
+    parsed.day,
+    0,
+    minutesFromMidnight,
+    0,
+  );
+  const offset1 = getTimeZoneOffsetMs(new Date(targetAsUtcMs), tz);
+  const candidate1 = targetAsUtcMs - offset1;
+  const offset2 = getTimeZoneOffsetMs(new Date(candidate1), tz);
+  return new Date(targetAsUtcMs - offset2);
+}
+
+/**
+ * Extracts local calendar date, Prisma Weekday enum, minutes from midnight,
+ * and "HH:mm" time string for a UTC Date in the given IANA timezone (DST-safe).
+ */
+export function getLocalPartsInTimezone(
+  date: Date,
+  timezone: string,
+): {
+  dateStr: string;
+  weekday: Weekday;
+  minutesFromMidnight: number;
+  timeHHmm: string;
+} {
+  const tz = resolveTimezone(timezone);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    hourCycle: 'h23',
+    weekday: 'long',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(date);
+
+  let year = '';
+  let month = '';
+  let day = '';
+  let hourNum = 0;
+  let minuteNum = 0;
+  let weekdayRaw = '';
+
+  for (const part of parts) {
+    switch (part.type) {
+      case 'year':
+        year = part.value;
+        break;
+      case 'month':
+        month = part.value;
+        break;
+      case 'day':
+        day = part.value;
+        break;
+      case 'hour': {
+        const parsedHour = Number(part.value);
+        hourNum = parsedHour === 24 ? 0 : parsedHour;
+        break;
+      }
+      case 'minute':
+        minuteNum = Number(part.value);
+        break;
+      case 'weekday':
+        weekdayRaw = part.value.toLowerCase();
+        break;
+    }
+  }
+
+  const dateStr = `${year}-${month}-${day}`;
+  const weekday = WEEKDAY_MAP[weekdayRaw] ?? getWeekdayForDateString(dateStr);
+  const minutesFromMidnight = hourNum * 60 + minuteNum;
+
+  return {
+    dateStr,
+    weekday,
+    minutesFromMidnight,
+    timeHHmm: formatMinutesToTime(minutesFromMidnight),
+  };
+}
+
+/**
+ * Pure UTC calendar arithmetic: adds (or subtracts) whole days to a "YYYY-MM-DD" string.
+ */
+export function addDaysToDateString(dateStr: string, days: number): string {
+  const parsed = parseYmd(dateStr);
+  if (!parsed) {
+    throw new RangeError(`Invalid date string "${dateStr}". Expected YYYY-MM-DD.`);
+  }
+
+  const shifted = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day + days));
+  const y = shifted.getUTCFullYear().toString().padStart(4, '0');
+  const m = (shifted.getUTCMonth() + 1).toString().padStart(2, '0');
+  const d = shifted.getUTCDate().toString().padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Returns the Prisma Weekday enum for a strict "YYYY-MM-DD" calendar date.
+ */
+export function getWeekdayForDateString(dateStr: string): Weekday {
+  const parsed = parseYmd(dateStr);
+  if (!parsed) {
+    throw new RangeError(`Invalid date string "${dateStr}". Expected YYYY-MM-DD.`);
+  }
+  const dow = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day)).getUTCDay();
+  return WEEKDAY_BY_UTC_DAY[dow];
 }

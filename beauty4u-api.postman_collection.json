@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b4u-api-collection-v1-2026",
     "name": "Beauty4U Salon & Parlour API (v1)",
-    "description": "Complete, self-contained Postman Collection v2.1 for Beauty4U Salon & Parlour Booking Backend (85/85 API routes).\n\n### 1-Click Import & Usage\nImport this single JSON file into Postman — all Collection Variables are pre-configured with `baseUrl = https://api.dev.beautie4u.com/api/v1`.\n\n### Environments (edit `baseUrl` or import from `postman/`)\n- **Local:** `http://localhost:3000/api/v1`\n- **Dev (default):** `https://api.dev.beautie4u.com/api/v1`\n- **Staging:** `https://api.staging.beautie4u.com/api/v1`\n- **Production:** `https://api.beautie4u.com/api/v1`\n\n### Auto-Captured Variables\nAutomated test scripts save `cityId`, `accessToken`, `refreshToken`, `ownerAccessToken`, `ownerRefreshToken`, `adminAccessToken`, `adminRefreshToken`, `challengeToken`, `avatarMediaId`, `brandLogoMediaId`, `branchMediaId`, `brandId`, `branchId`, `categoryId`, `subcategoryId`, `adminCategoryId`, `postImageMediaId`, `videoMediaId`, `videoThumbnailId`, `videoUploadUrl`, `postId`, `serviceMediaId`, `dealMediaId`, `serviceId`, `dealId`, `reviewId`, `staffAvatarMediaId`, `staffId`, and `workLogId`.\n\n> Security Note: Zero real passwords or secrets are included. Replace placeholder values (`<customer_password>`, `<owner_password>`, `<admin_email>`, `<admin_password>`) in Collection Variables or an Environment before running Auth flows.",
+    "description": "Complete, self-contained Postman Collection v2.1 for Beauty4U Salon & Parlour Booking Backend (108/108 API routes — 118 requests across 22 folders).\n\n### 1-Click Import & Usage\nImport this single JSON file into Postman — all Collection Variables are pre-configured with `baseUrl = https://api.dev.beautie4u.com/api/v1`.\n\n### Environments (edit `baseUrl` or import from `postman/`)\n- **Local:** `http://localhost:3000/api/v1`\n- **Dev (default):** `https://api.dev.beautie4u.com/api/v1`\n- **Staging:** `https://api.staging.beautie4u.com/api/v1`\n- **Production:** `https://api.beautie4u.com/api/v1`\n\n### Auto-Captured Variables\nAutomated test scripts save `cityId`, `accessToken`, `refreshToken`, `ownerAccessToken`, `ownerRefreshToken`, `adminAccessToken`, `adminRefreshToken`, `challengeToken`, `avatarMediaId`, `brandLogoMediaId`, `branchMediaId`, `brandId`, `branchId`, `categoryId`, `subcategoryId`, `adminCategoryId`, `postImageMediaId`, `videoMediaId`, `videoThumbnailId`, `videoUploadUrl`, `postId`, `serviceMediaId`, `dealMediaId`, `serviceId`, `dealId`, `reviewId`, `staffAvatarMediaId`, `staffId`, `workLogId`, `bookingId`, `walkInBookingId`, `notificationId`, and `slotStartTime`.\n\n> Security Note: Zero real passwords or secrets are included. Replace placeholder values (`<customer_password>`, `<owner_password>`, `<admin_email>`, `<admin_password>`) in Collection Variables or an Environment before running Auth flows.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -196,6 +196,81 @@
       "key": "workLogId",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "bookingId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "walkInBookingId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "notificationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "deviceToken",
+      "value": "fcm_placeholder_device_token_1234567890",
+      "type": "string"
+    },
+    {
+      "key": "bookingDate",
+      "value": "2026-12-10",
+      "type": "string"
+    },
+    {
+      "key": "slotStartTime",
+      "value": "14:00",
+      "type": "string"
+    },
+    {
+      "key": "holidayId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "timeOffId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "clientId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "promoId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "promoCode",
+      "value": "GLAM2026",
+      "type": "default"
+    },
+    {
+      "key": "expenseId",
+      "value": "",
+      "type": "default"
+    },
+    {
+      "key": "holidayDate",
+      "value": "2026-12-25",
+      "type": "default"
+    },
+    {
+      "key": "payrollMonth",
+      "value": "2026-12",
+      "type": "default"
+    },
+    {
+      "key": "legalSlug",
+      "value": "privacy-policy",
+      "type": "default"
     }
   ],
   "item": [
@@ -1669,6 +1744,115 @@
                   "language": "json"
                 }
               }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get User Settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns notification settings\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"pushNotificationsEnabled\");",
+                  "  pm.expect(json).to.have.property(\"promotionalEmailsEnabled\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "settings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns authenticated user notification & communication preferences (`pushNotificationsEnabled`, `promotionalEmailsEnabled`, `hasPassword`). Works for CUSTOMER, OWNER, and ADMIN."
+          },
+          "response": []
+        },
+        {
+          "name": "Update User Settings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Settings updated\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.pushNotificationsEnabled).to.be.a(\"boolean\");",
+                  "  pm.expect(json.promotionalEmailsEnabled).to.be.a(\"boolean\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "settings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates `pushNotificationsEnabled` and/or `promotionalEmailsEnabled` for the authenticated user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pushNotificationsEnabled\": true,\n  \"promotionalEmailsEnabled\": false\n}"
             }
           },
           "response": []
@@ -6108,6 +6292,3513 @@
               ]
             },
             "description": "Timezone-aware Shop Close Daily Summary for a branch: total jobs, gross revenue, payment-method split (`CASH`, `CARD`, `ONLINE`, `BANK_TRANSFER`), total staff commission payable, `netOwnerRevenue`, and per-staff breakdown (preserving soft-deleted ex-staff who worked that day)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "18. Owner Edit Salon Profile",
+      "description": "Aggregated Edit Salon Profile screen payload, brand profile updates (name, bio, logo, currency propagation), and branch profile + 1..10 photo gallery management.",
+      "item": [
+        {
+          "name": "Owner — Get Complete Salon Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns aggregated salon profile payload\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"hasBrand\");",
+                  "  pm.expect(json).to.have.property(\"owner\");",
+                  "  pm.expect(json).to.have.property(\"branches\");",
+                  "  if (json.brand && json.brand.id) { pm.collectionVariables.set(\"brandId\", json.brand && json.brand.id); if (pm.environment.name) pm.environment.set(\"brandId\", json.brand && json.brand.id); }",
+                  "  if (json.branches && json.branches[0] && json.branches[0].id) { pm.collectionVariables.set(\"branchId\", json.branches && json.branches[0] && json.branches[0].id); if (pm.environment.name) pm.environment.set(\"branchId\", json.branches && json.branches[0] && json.branches[0].id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "profile"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns aggregated Edit Salon Profile payload including owner account summary, brand details (logoUrl, currency, verification status), and all ordered branches with photos & operating hours. Auto-captures `brandId` and `branchId`."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Brand Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Updates brand profile cleanly\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"brand\");",
+                  "  pm.expect(json.brand).to.have.property(\"id\");",
+                  "  pm.expect(json.brand).to.have.property(\"currency\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/brand",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "brand"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates brand-level name, bio (or null to clear), logoId (`BRAND_LOGO` MediaAsset or null to remove), and ISO 4217 currency (propagates to branches matching previous brand currency).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Lavish Salon & Spa\",\n  \"bio\": \"Premier beauty, hair styling, and bridal studio.\",\n  \"logoId\": \"{{brandLogoMediaId}}\",\n  \"currency\": \"PKR\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Branch Profile & Photo Gallery",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Updates branch profile and returns normalized response\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"phone\");",
+                  "  pm.expect(json).to.have.property(\"images\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/branches/{{branchId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "branches",
+                "{{branchId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates branch name, phone (normalized to E.164), addressLine, cityId, GPS coordinates (latitude + longitude pair required together or both null), type, IANA timezone, currency, and ordered 1..10 BRANCH_IMAGE gallery (`imageIds[0]` = cover). Allowed for DRAFT, REJECTED, and APPROVED branches (409 for PENDING_APPROVAL/SUSPENDED).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"DHA Phase 6 Flagship\",\n  \"phone\": \"0300 9876543\",\n  \"addressLine\": \"Plot 14-C, Bukhari Commercial, DHA Phase 6\",\n  \"cityId\": \"{{cityId}}\",\n  \"latitude\": 24.8012,\n  \"longitude\": 67.0589,\n  \"type\": \"UNISEX\",\n  \"timezone\": \"Asia/Karachi\",\n  \"currency\": \"PKR\",\n  \"imageIds\": [\n    \"{{branchMediaId}}\"\n  ]\n}"
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "19. Public Slot Availability & Customer Bookings",
+      "description": "Real-time branch slot availability engine plus Customer app booking creation (PostgreSQL row-locked double-booking prevention), listing, receipt detail, and customer cancellation.",
+      "item": [
+        {
+          "name": "Public — Get Available Booking Slots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns branch slot availability and captures first slotStartTime\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"branchId\");",
+                  "  pm.expect(json).to.have.property(\"isOpen\");",
+                  "  pm.expect(json).to.have.property(\"slots\").that.is.an(\"array\");",
+                  "  if (json.slots && json.slots[0] && json.slots[0].startTime) { pm.collectionVariables.set(\"slotStartTime\", json.slots && json.slots[0] && json.slots[0].startTime); if (pm.environment.name) pm.environment.set(\"slotStartTime\", json.slots && json.slots[0] && json.slots[0].startTime); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/slots?date={{bookingDate}}&serviceIds={{serviceId}}&slotIntervalMin=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "slots"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{bookingDate}}",
+                  "description": "Calendar date in branch timezone (YYYY-MM-DD)"
+                },
+                {
+                  "key": "serviceIds",
+                  "value": "{{serviceId}}",
+                  "description": "Optional comma-separated service UUIDs"
+                },
+                {
+                  "key": "dealId",
+                  "value": "{{dealId}}",
+                  "disabled": true,
+                  "description": "Optional Deal UUID"
+                },
+                {
+                  "key": "staffId",
+                  "value": "{{staffId}}",
+                  "disabled": true,
+                  "description": "Optional Staff UUID"
+                },
+                {
+                  "key": "slotIntervalMin",
+                  "value": "30",
+                  "description": "Slot step granularity (15, 30, or 60)"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Calculates real-time available booking slots in the branch timezone based on operating hours, active online staff, service/deal duration, and existing PENDING/CONFIRMED bookings. Auto-captures the first available `slotStartTime`."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — Create Booking Request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Creates PENDING customer booking and captures bookingId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json.bookingCode).to.match(/^B4U-/);",
+                  "  pm.expect(json.status).to.eql(\"PENDING\");",
+                  "  pm.expect(json.commissionTotal).to.be.undefined;",
+                  "  if (json.id) { pm.collectionVariables.set(\"bookingId\", json.id); if (pm.environment.name) pm.environment.set(\"bookingId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a PENDING customer booking request with PostgreSQL `SELECT ... FOR UPDATE` row-locked double-booking prevention and notifies the salon owner (`BOOKING_REQUESTED`). Provide `serviceIds` and/or `dealId`; omit `staffId` to auto-assign an available online stylist. Auto-captures `bookingId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"serviceIds\": [\n    \"{{serviceId}}\"\n  ],\n  \"staffId\": \"{{staffId}}\",\n  \"date\": \"{{bookingDate}}\",\n  \"startTime\": \"{{slotStartTime}}\",\n  \"paymentMethod\": \"CASH\",\n  \"notes\": \"Please use sulfate-free shampoo.\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — List My Bookings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated customer bookings with statusCounts\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"statusCounts\");",
+                  "  pm.expect(json).to.have.property(\"data\").that.is.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings?status=all&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "all",
+                  "description": "all | pending | confirmed | completed | cancelled"
+                },
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "date",
+                  "value": "{{bookingDate}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists authenticated customer bookings with statusCounters and pagination."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — Get Booking Receipt Detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns customer booking detail\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"items\").that.is.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{bookingId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{bookingId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns full customer receipt, appointment details, items, and lifecycle timestamps."
+          },
+          "response": []
+        },
+        {
+          "name": "Customer — Cancel Booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Cancels booking as CUSTOMER\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql(\"CANCELLED\");",
+                  "  pm.expect(json.cancelledBy).to.eql(\"CUSTOMER\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{bookingId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{bookingId}}",
+                "cancel"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Cancels a PENDING or CONFIRMED booking as the customer, immediately frees the staff time slot, and notifies the salon owner (`BOOKING_CANCELLED`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Need to reschedule to next week.\"\n}"
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "20. Owner Bookings, Walk-In & Lifecycle",
+      "description": "Front-desk walk-in bookings, owner booking management with filters/search/statusCounts, and full booking lifecycle state machine (accept, reject, complete, cancel).",
+      "item": [
+        {
+          "name": "Owner — Create Front-Desk Walk-In Booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Creates WALK_IN booking with commission snapshot and captures walkInBookingId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json.source).to.eql(\"WALK_IN\");",
+                  "  pm.expect(json).to.have.property(\"commissionTotal\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"walkInBookingId\", json.id); if (pm.environment.name) pm.environment.set(\"walkInBookingId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/walk-in",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "walk-in"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a front-desk `WALK_IN` booking. Use `startNow: true` + `completeImmediately: true` for instant `COMPLETED` & `PAID` checkout, or `startNow: false` + `date`/`startTime` for scheduled `CONFIRMED` walk-ins. Auto-captures `walkInBookingId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"customerName\": \"Ayesha Walk-In\",\n  \"customerPhone\": \"0300 1234567\",\n  \"customerEmail\": \"ayesha.walkin@example.com\",\n  \"serviceIds\": [\n    \"{{serviceId}}\"\n  ],\n  \"staffId\": \"{{staffId}}\",\n  \"startNow\": true,\n  \"completeImmediately\": false,\n  \"paymentMethod\": \"CASH\",\n  \"notes\": \"Front-desk walk-in client\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Salon Bookings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated owner bookings with statusCounts\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"statusCounts\");",
+                  "  pm.expect(json).to.have.property(\"data\").that.is.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings?status=all&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "all",
+                  "description": "all | pending | confirmed | completed | cancelled"
+                },
+                {
+                  "key": "staffId",
+                  "value": "{{staffId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "source",
+                  "value": "APP",
+                  "disabled": true,
+                  "description": "APP | WALK_IN"
+                },
+                {
+                  "key": "date",
+                  "value": "{{bookingDate}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists salon bookings across owned brand/branch with statusCounts, filters, search, and pagination."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Get Booking Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns owner booking details with commission snapshot\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"commissionTotal\");",
+                  "  pm.expect(json).to.have.property(\"earningTypeSnapshot\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{bookingId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{bookingId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns complete booking details including items, payment, and owner-internal commission snapshot."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Accept Booking Request (PENDING -> CONFIRMED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Transitions booking to CONFIRMED\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql(\"CONFIRMED\");",
+                  "  pm.expect(json.acceptedAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{bookingId}}/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{bookingId}}",
+                "accept"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Accepts a `PENDING` booking request (`PENDING -> CONFIRMED`) and notifies the customer (`BOOKING_CONFIRMED`)."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Reject Booking Request (PENDING -> CANCELLED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Rejects pending booking with reason\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql(\"CANCELLED\");",
+                  "  pm.expect(json.cancelledBy).to.eql(\"OWNER\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{bookingId}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{bookingId}}",
+                "reject"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Rejects a `PENDING` booking request with a mandatory reason (3..300 chars) and notifies the customer (`BOOKING_REJECTED`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Requested stylist is unexpectedly unavailable.\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Complete Booking & Record Payment (CONFIRMED -> COMPLETED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Marks booking COMPLETED and PAID\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql(\"COMPLETED\");",
+                  "  pm.expect(json.completedAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{bookingId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{bookingId}}",
+                "complete"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Completes a `CONFIRMED` booking (`CONFIRMED -> COMPLETED`), records final payment method & status, and notifies the customer (`BOOKING_COMPLETED`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentMethod\": \"CARD\",\n  \"paymentStatus\": \"PAID\",\n  \"notes\": \"Completed on time — client very happy.\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Cancel Confirmed Booking (CONFIRMED -> CANCELLED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Cancels confirmed booking as OWNER\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql(\"CANCELLED\");",
+                  "  pm.expect(json.cancelledBy).to.eql(\"OWNER\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{walkInBookingId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{walkInBookingId}}",
+                "cancel"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Cancels a `CONFIRMED` booking as the salon owner and notifies the customer (`BOOKING_CANCELLED`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Unexpected maintenance at the branch.\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Reschedule Booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Booking rescheduled and rescheduleCount incremented\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.rescheduleCount).to.be.at.least(1);",
+                  "  pm.expect(json.rescheduledAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{bookingId}}/reschedule",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{bookingId}}",
+                "reschedule"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Reschedules a PENDING or CONFIRMED booking to a new date/time (and optional new staff), checking operating hours, holidays, staff time-off, and overlaps. Recalculates commission if staff changes and emits `BOOKING_RESCHEDULED`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{bookingDate}}\",\n  \"startTime\": \"16:00\",\n  \"staffId\": \"{{staffId}}\",\n  \"reason\": \"Customer requested later slot\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Reassign Booking Staff",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Staff reassigned with commission snapshot\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.staff).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"commissionTotal\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{bookingId}}/reassign-staff",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{bookingId}}",
+                "reassign-staff"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Reassigns a PENDING or CONFIRMED booking to another staff member at the same branch, checks time-off & overlap, recalculates commission snapshot, and unblocks archiving the old staff member.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"staffId\": \"{{staffId}}\",\n  \"reason\": \"Original stylist on sick leave\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Mark Booking No-Show",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Booking marked NO_SHOW\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.status).to.eql(\"NO_SHOW\");",
+                  "  pm.expect(json.noShowAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{bookingId}}/no-show",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{bookingId}}",
+                "no-show"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Marks a CONFIRMED booking as `NO_SHOW`, increments `SalonClient.noShowCount`, and notifies the customer (`BOOKING_NO_SHOW`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Customer did not arrive after 20 minutes\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Booking Payment Status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Payment status updated\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect([\"PAID\", \"REFUNDED\"]).to.include(json.paymentStatus);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/bookings/{{bookingId}}/payment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "bookings",
+                "{{bookingId}}",
+                "payment"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Settles (`UNPAID -> PAID`) or refunds (`PAID -> REFUNDED`) a COMPLETED booking. Syncs `SalonClient.totalSpent`, revenue/dashboard/earnings/daily-summary, and emits `PAYMENT_RECEIVED` on settlement.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentStatus\": \"PAID\",\n  \"paymentMethod\": \"CARD\"\n}"
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "21. Owner Schedule, Dashboard & Unified Revenue",
+      "description": "Owner daily chronological appointment schedule (time-of-day filter), Home Dashboard KPIs, and unified owner revenue analytics merging COMPLETED bookings and COMPLETED manual work logs.",
+      "item": [
+        {
+          "name": "Owner — Daily Appointment Schedule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns daily schedule with summary and date navigation\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"date\");",
+                  "  pm.expect(json).to.have.property(\"yesterdayDate\");",
+                  "  pm.expect(json).to.have.property(\"tomorrowDate\");",
+                  "  pm.expect(json).to.have.property(\"summary\");",
+                  "  pm.expect(json).to.have.property(\"bookings\").that.is.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/schedule?timeOfDay=all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "schedule"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "date",
+                  "value": "{{bookingDate}}",
+                  "disabled": true,
+                  "description": "Defaults to today in branch timezone"
+                },
+                {
+                  "key": "timeOfDay",
+                  "value": "all",
+                  "description": "all | morning (<12:00) | afternoon (12:00-16:59) | evening (>=17:00)"
+                },
+                {
+                  "key": "staffId",
+                  "value": "{{staffId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns chronological appointments for any date with yesterdayDate/tomorrowDate navigation, summary counters, and timeOfDay filtering."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Home Dashboard KPIs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns unified owner dashboard KPIs with consistent booking counters\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"revenue\");",
+                  "  pm.expect(json.revenue.todayTotal).to.eql(json.revenue.fromBookings + json.revenue.fromWalkInLogs);",
+                  "  pm.expect(json).to.have.property(\"bookings\");",
+                  "  pm.expect(json.bookings.completedToday + json.bookings.remainingToday + json.bookings.cancelledToday).to.eql(json.bookings.todayTotal);",
+                  "  pm.expect(json.todaySchedulePreview.length).to.be.at.most(5);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "dashboard"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns Owner Home Dashboard KPIs: unified today revenue (`fromBookings + fromWalkInLogs`), booking counts (`todayTotal`, `remainingToday`, `completedToday`, `pendingRequestsCount`), `unreadNotificationsCount`, and `todaySchedulePreview` (capped at <= 5)."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Unified Revenue Analytics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns unified revenue analytics with multi-currency breakdown\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.totalRevenue).to.eql(json.fromBookings + json.fromWalkInLogs);",
+                  "  pm.expect(json.netOwnerRevenue).to.eql(json.totalRevenue - json.totalCommissionPayable);",
+                  "  pm.expect(json).to.have.property(\"byPaymentMethod\");",
+                  "  pm.expect(json).to.have.property(\"isMultiCurrency\").that.is.a(\"boolean\");",
+                  "  pm.expect(json).to.have.property(\"byCurrency\").that.is.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/revenue?period=this_month",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "revenue"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "disabled": true
+                },
+                {
+                  "key": "period",
+                  "value": "this_month",
+                  "description": "today | this_week | this_month | all_time"
+                },
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Unified owner revenue analytics merging COMPLETED bookings and COMPLETED manual work logs, with payment method breakdown, `totalCommissionPayable`, and `netOwnerRevenue`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "22. Notifications & Push Device Tokens",
+      "description": "In-app notification inbox with unread counters, single/bulk mark-as-read, and FCM/APNs/Web push device token lifecycle.",
+      "item": [
+        {
+          "name": "User — List Notifications",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns notifications list with unreadCount and captures notificationId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"unreadCount\");",
+                  "  pm.expect(json).to.have.property(\"data\").that.is.an(\"array\");",
+                  "  if (json.data && json.data[0] && json.data[0].id) { pm.collectionVariables.set(\"notificationId\", json.data && json.data[0] && json.data[0].id); if (pm.environment.name) pm.environment.set(\"notificationId\", json.data && json.data[0] && json.data[0].id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?unreadOnly=false&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "unreadOnly",
+                  "value": "false",
+                  "description": "Return only unread notifications when true"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists in-app notifications for the authenticated user (works for Customer, Owner, or Admin) with `unreadCount`. Auto-captures first `notificationId`."
+          },
+          "response": []
+        },
+        {
+          "name": "User — Mark Single Notification Read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Marks notification as read\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.isRead).to.eql(true);",
+                  "  pm.expect(json.readAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "{{notificationId}}",
+                "read"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Marks a single owned notification as read (idempotent). Returns 403 if owned by another user."
+          },
+          "response": []
+        },
+        {
+          "name": "User — Mark All Notifications Read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns updatedCount\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"updatedCount\").that.is.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "read-all"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Marks all unread notifications for the authenticated user as read and returns `updatedCount`."
+          },
+          "response": []
+        },
+        {
+          "name": "User — Register Push Device Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Registers device token\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"token\");",
+                  "  pm.expect(json.platform).to.eql(\"ANDROID\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "device-token"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Registers or reassigns (via upsert) an FCM / APNs / Web Push device token (`IOS`, `ANDROID`, or `WEB`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{deviceToken}}\",\n  \"platform\": \"ANDROID\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "User — Remove Push Device Token (Logout)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns removal status\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"removed\");",
+                  "  pm.expect(json).to.have.property(\"count\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/device-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "device-token"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Unregisters a push device token belonging to the authenticated user (cannot remove another user token).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{deviceToken}}\"\n}"
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "23. Owner Availability (Holidays & Staff Time-Off)",
+      "description": "Branch full-day & partial-day holiday closures and staff leave/break time-off blocks enforced in real-time slot availability and booking creation.",
+      "item": [
+        {
+          "name": "Owner — Create Branch Holiday",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Branch holiday created and holidayId captured\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"holidayId\", json.id); if (pm.environment.name) pm.environment.set(\"holidayId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/branches/{{branchId}}/holidays",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "branches",
+                "{{branchId}}",
+                "holidays"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Adds a full-day (`isFullDay: true`) or partial-day (`isFullDay: false` with `closedFrom`/`closedTo`) holiday closure. Auto-captures `holidayId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"{{holidayDate}}\",\n  \"isFullDay\": true,\n  \"reason\": \"Public Holiday Closure\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Branch Holidays",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns branch holidays list\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0) {",
+                  "  if (json.data[0].id) { pm.collectionVariables.set(\"holidayId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"holidayId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/branches/{{branchId}}/holidays",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "branches",
+                "{{branchId}}",
+                "holidays"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "description": "Optional YYYY-MM-DD start",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "Optional YYYY-MM-DD end",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists scheduled holidays and partial closures for an owned branch."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete Branch Holiday",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Holiday deleted\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.deleted).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/branches/{{branchId}}/holidays/{{holidayId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "branches",
+                "{{branchId}}",
+                "holidays",
+                "{{holidayId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Deletes a scheduled branch holiday and immediately reopens affected slots."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Schedule Staff Time-Off",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Staff time-off created and timeOffId captured\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"timeOffId\", json.id); if (pm.environment.name) pm.environment.set(\"timeOffId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}/time-off",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}",
+                "time-off"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Schedules leave, break, sick, or personal time-off using either `{ date, startTime, endTime }` or `{ startsAt, endsAt }`. Rejects if conflicting active bookings or overlapping time-off exist. Auto-captures `timeOffId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"BREAK\",\n  \"date\": \"{{bookingDate}}\",\n  \"startTime\": \"13:00\",\n  \"endTime\": \"14:00\",\n  \"reason\": \"Lunch break\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Staff Time-Off",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns staff time-off list\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0) {",
+                  "  if (json.data[0].id) { pm.collectionVariables.set(\"timeOffId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"timeOffId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}/time-off",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}",
+                "time-off"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "description": "Optional YYYY-MM-DD or ISO start",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "Optional YYYY-MM-DD or ISO end",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists scheduled time-off intervals for an owned staff member."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete Staff Time-Off",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Staff time-off deleted\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.deleted).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/staff/{{staffId}}/time-off/{{timeOffId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "staff",
+                "{{staffId}}",
+                "time-off",
+                "{{timeOffId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Deletes a staff time-off block."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "24. Owner Reviews & Replies",
+      "description": "Owner review inbox across branches with unreplied counters and public reply management.",
+      "item": [
+        {
+          "name": "Owner — List Salon Reviews",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns owner reviews with summary\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"summary\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0) {",
+                  "  if (json.data[0].id) { pm.collectionVariables.set(\"reviewId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"reviewId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/reviews?replied=all&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "description": "Optional branch filter",
+                  "disabled": true
+                },
+                {
+                  "key": "rating",
+                  "value": "5",
+                  "description": "Optional star rating 1..5",
+                  "disabled": true
+                },
+                {
+                  "key": "replied",
+                  "value": "all",
+                  "description": "all | replied | unreplied",
+                  "disabled": false
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "",
+                  "disabled": false
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists published customer reviews across all owned branches with summary (`total`, `unrepliedCount`, `avgRating`). Auto-captures first `reviewId`."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Reply to Customer Review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Owner reply saved\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.ownerReply).to.be.a(\"string\");",
+                  "  pm.expect(json.ownerRepliedAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/reviews/{{reviewId}}/reply",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "reviews",
+                "{{reviewId}}",
+                "reply"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Posts or updates the public owner reply on a customer review and emits `REVIEW_REPLIED` notification.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reply\": \"Thank you so much for visiting! We look forward to welcoming you again.\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete Review Reply",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Owner reply removed\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.ownerReply).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/reviews/{{reviewId}}/reply",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "reviews",
+                "{{reviewId}}",
+                "reply"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Removes the owner reply from a customer review."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "25. Owner Private Client CRM",
+      "description": "Brand-isolated private salon CRM with auto-sync from bookings, hair formulas, allergies, tags, blocklist, and lifetime spend tracking.",
+      "item": [
+        {
+          "name": "Owner — Create Private CRM Client",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"CRM client created and clientId captured\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"clientId\", json.id); if (pm.environment.name) pm.environment.set(\"clientId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/clients",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "clients"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a private salon CRM client with notes, formulas, allergies, tags, and preferred stylist. Auto-captures `clientId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Sana Tariq\",\n  \"phone\": \"+923001234567\",\n  \"email\": \"sana.client@example.com\",\n  \"notes\": \"Prefers warm towel service and quiet corner chair.\",\n  \"formulas\": \"6N + 20vol developer (30 min), ash toner 9V.\",\n  \"allergies\": \"Sensitive to ammonia.\",\n  \"tags\": [\n    \"VIP\",\n    \"Regular\"\n  ],\n  \"preferredStaffId\": \"{{staffId}}\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Private CRM Clients",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated CRM directory with summary\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"summary\");",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0) {",
+                  "  if (json.data[0].id) { pm.collectionVariables.set(\"clientId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"clientId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/clients?sort=recent&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "clients"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "Sana",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tag",
+                  "value": "VIP",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isBlocked",
+                  "value": "false",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "recent",
+                  "description": "recent | top_spent | most_visits | no_shows",
+                  "disabled": false
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "",
+                  "disabled": false
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists brand-isolated CRM clients with search, tag, blocklist filter, sorting (`recent|top_spent|most_visits|no_shows`), and summary counts."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Get Private Client Profile & History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns client profile with recentBookings\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json.recentBookings).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/clients/{{clientId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "clients",
+                "{{clientId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns full private client CRM profile along with last 20 brand bookings."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Private Client / Blocklist",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"CRM client updated\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/clients/{{clientId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "clients",
+                "{{clientId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates private client details, formulas, tags, preferred stylist, or blocklist (`isBlocked`, `blockReason`). Blocked customers receive `403 CLIENT_BLOCKED_BY_SALON` on APP bookings without leaking `blockReason`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tags\": [\n    \"VIP\",\n    \"Bridal\"\n  ],\n  \"notes\": \"Updated stylist preference and formula notes.\",\n  \"isBlocked\": false\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete Private Client Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"CRM client deleted\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.deleted).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/clients/{{clientId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "clients",
+                "{{clientId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Deletes a private CRM client profile while keeping historical bookings intact (`SetNull`)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "26. Promo Codes & Public Validation",
+      "description": "Owner percentage/fixed promo code management and public/customer discount validation preview.",
+      "item": [
+        {
+          "name": "Owner — Create Promo Code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Promo code created and promoId/promoCode captured\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"promoId\", json.id); if (pm.environment.name) pm.environment.set(\"promoId\", json.id); }",
+                  "  if (json.code) { pm.collectionVariables.set(\"promoCode\", json.code); if (pm.environment.name) pm.environment.set(\"promoCode\", json.code); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/promos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "promos"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a percentage or fixed-amount promo code for the entire brand or a specific branch. Auto-captures `promoId` and `promoCode`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{promoCode}}\",\n  \"title\": \"Seasonal 15% Off\",\n  \"description\": \"Valid on bookings above PKR 1,500 (max discount PKR 1,000).\",\n  \"discountType\": \"PERCENTAGE\",\n  \"discountValue\": 15,\n  \"minOrderAmount\": 1500,\n  \"maxDiscountAmount\": 1000,\n  \"maxUses\": 100,\n  \"maxUsesPerCustomer\": 1,\n  \"isActive\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Promo Codes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated promo codes\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.data).to.be.an(\"array\");",
+                  "  if (json.data.length > 0) {",
+                  "  if (json.data[0].id) { pm.collectionVariables.set(\"promoId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"promoId\", json.data[0].id); }",
+                  "  if (json.data[0].code) { pm.collectionVariables.set(\"promoCode\", json.data[0].code); if (pm.environment.name) pm.environment.set(\"promoCode\", json.data[0].code); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/promos?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "promos"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "activeOnly",
+                  "value": "true",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "",
+                  "disabled": false
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists owner promo codes with optional `branchId` and `activeOnly` filters."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Update Promo Code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Promo code updated\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/promos/{{promoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "promos",
+                "{{promoId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Updates promo discount rules, usage caps, date window, branch scope, or active flag.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Seasonal 20% Off\",\n  \"discountValue\": 20,\n  \"isActive\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Public / Customer — Validate Promo Code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Promo validated with discount preview\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.valid).to.eql(true);",
+                  "  pm.expect(json).to.have.property(\"discountAmount\");",
+                  "  pm.expect(json).to.have.property(\"finalAmount\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/salons/{{branchId}}/promos/validate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "salons",
+                "{{branchId}}",
+                "promos",
+                "validate"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Validates a promo code against an approved branch and order subtotal, returning discount & final amount preview (supports optional Customer Bearer token to check per-customer usage limits).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{promoCode}}\",\n  \"orderAmount\": 3500\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Delete or Deactivate Promo Code",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Promo deleted or deactivated\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.deleted || json.deactivated).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/promos/{{promoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "promos",
+                "{{promoId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Hard-deletes unused promo codes (`deleted: true`), or soft-deactivates already-redeemed promo codes (`deactivated: true`) to preserve booking audit history."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "27. Owner Branch Daily Expenses",
+      "description": "Operational expense tracking per branch integrated into Shop Close Daily Summary (`netCashInDrawer` & `netProfitAfterExpenses`).",
+      "item": [
+        {
+          "name": "Owner — Record Branch Expense",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Branch expense recorded and expenseId captured\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"expenseId\", json.id); if (pm.environment.name) pm.environment.set(\"expenseId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/branches/{{branchId}}/expenses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "branches",
+                "{{branchId}}",
+                "expenses"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Records an operational expense (`SUPPLIES`, `UTILITIES`, `RENT`, `STAFF_ADVANCE`, `MARKETING`, `MAINTENANCE`, `OTHER`). Auto-captures `expenseId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"SUPPLIES\",\n  \"title\": \"Shampoo & hair dye restock\",\n  \"amount\": 1500,\n  \"paymentMethod\": \"CASH\",\n  \"notes\": \"Bought from local beauty mart, bill #442\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Branch Expenses & Summary",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns expenses list with summary\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"summary\");",
+                  "  pm.expect(json.items).to.be.an(\"array\");",
+                  "  if (json.items.length > 0) {",
+                  "  if (json.items[0].id) { pm.collectionVariables.set(\"expenseId\", json.items[0].id); if (pm.environment.name) pm.environment.set(\"expenseId\", json.items[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/branches/{{branchId}}/expenses?includeVoided=false&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "branches",
+                "{{branchId}}",
+                "expenses"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{bookingDate}}",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "SUPPLIES",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "includeVoided",
+                  "value": "false",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "",
+                  "disabled": false
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists branch expenses in branch timezone with cash/non-cash and category summary totals (summary always excludes voided items)."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Void Branch Expense",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Branch expense voided\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.isVoided).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/owner/expenses/{{expenseId}}/void",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "expenses",
+                "{{expenseId}}",
+                "void"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Voids a branch expense with an audit reason so it is excluded from cash drawer and profit calculations.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Entered duplicate receipt by mistake\"\n}"
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "28. Owner Business Analytics & Payroll",
+      "description": "Unified multi-branch or single-branch business analytics and monthly/custom staff payroll (JSON & RFC-4180 formula-safe CSV).",
+      "item": [
+        {
+          "name": "Owner — Business Analytics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns unified business analytics payload\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"overview\");",
+                  "  pm.expect(json.topServices).to.be.an(\"array\");",
+                  "  pm.expect(json.peakHours).to.have.lengthOf(24);",
+                  "  pm.expect(json.byWeekday).to.have.lengthOf(7);",
+                  "  pm.expect(json).to.have.property(\"clientRetention\");",
+                  "  pm.expect(json.staffLeaderboard).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/analytics?period=this_month",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "analytics"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "this_month",
+                  "description": "today | this_week | this_month | last_30_days | this_year | custom",
+                  "disabled": false
+                },
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "description": "Optional branch UUID",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns unified revenue (`fromBookings + fromWalkInLogs`), discounts, expenses, net profit, top services, 24h peak hours, weekday breakdown, client retention, and staff leaderboard. Omit `branchId` for all-branches scope."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Staff Payroll (JSON or CSV)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns payroll JSON or CSV\", function () {",
+                  "  const ct = pm.response.headers.get(\"Content-Type\") || \"\";",
+                  "  if (ct.includes(\"text/csv\")) {",
+                  "    pm.expect(pm.response.text()).to.include(\"Staff ID,Full Name\");",
+                  "  } else {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json).to.have.property(\"summary\");",
+                  "    pm.expect(json.staff).to.be.an(\"array\");",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/payroll?month={{payrollMonth}}&format=json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "payroll"
+              ],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{payrollMonth}}",
+                  "description": "YYYY-MM calendar month",
+                  "disabled": false
+                },
+                {
+                  "key": "format",
+                  "value": "json",
+                  "description": "json | csv",
+                  "disabled": false
+                },
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "description": "Optional branch UUID",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-12-01",
+                  "description": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-12-31",
+                  "description": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns monthly or custom-range staff payroll combining base salary + booking & manual work-log commissions. Set `format=csv` to download a formula-injection-safe RFC-4180 CSV."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "29. Legal Documents & Admin Legal CMS",
+      "description": "Public Privacy Policy & Terms of Service (Markdown) endpoints and Admin CMS upsert endpoint.",
+      "item": [
+        {
+          "name": "Public — List Legal Documents Metadata",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns published legal documents metadata\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.documents).to.be.an(\"array\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/legal",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Public endpoint returning metadata for all published legal documents."
+          },
+          "response": []
+        },
+        {
+          "name": "Public — Get Privacy Policy",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns Privacy Policy Markdown\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.slug).to.eql(\"privacy-policy\");",
+                  "  pm.expect(json.content).to.be.a(\"string\").and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/legal/privacy-policy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal",
+                "privacy-policy"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Public endpoint returning full Markdown Privacy Policy."
+          },
+          "response": []
+        },
+        {
+          "name": "Public — Get Terms of Service",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns Terms of Service Markdown\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.slug).to.eql(\"terms-of-service\");",
+                  "  pm.expect(json.content).to.be.a(\"string\").and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/legal/terms-of-service",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal",
+                "terms-of-service"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Public endpoint returning full Markdown Terms of Service."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin — Upsert Legal Document",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Legal document upserted\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"version\");",
+                  "  pm.expect(json).to.have.property(\"content\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/legal/{{legalSlug}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "legal",
+                "{{legalSlug}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Admin-only endpoint to create or update `privacy-policy` or `terms-of-service` Markdown content and version.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Privacy Policy\",\n  \"version\": \"1.1.0\",\n  \"content\": \"# Beauty4U Privacy Policy\\n\\nUpdated policy details covering user accounts, bookings, and data privacy. Contact support@beautie4u.com for inquiries.\",\n  \"effectiveDate\": \"2026-06-01T00:00:00.000Z\"\n}"
+            }
           },
           "response": []
         }

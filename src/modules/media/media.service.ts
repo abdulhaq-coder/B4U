@@ -18,6 +18,10 @@ import { ConfigService } from '@nestjs/config';
 import { MediaAsset, MediaPurpose, Prisma, Role } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import sharp from 'sharp';
+
+// Prevent libvips native cache growth and multi-threaded RAM spikes in constrained containers
+sharp.cache(false);
+sharp.concurrency(1);
 import { mediaUrl } from '../../common/utils/media-url.util';
 import { Env } from '../../config/env.validation';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -30,7 +34,8 @@ import {
 } from './dto/presigned-upload.dto';
 
 const MAX_PENDING_UPLOADS = 30; // abhi tak kahin na lagi hui images ki had
-const MAX_INPUT_PIXELS = 40_000_000; // bohot bari image (decompression bomb) se bachao
+const MAX_INPUT_PIXELS = 16_000_000; // bohot bari image (decompression bomb) se bachao (~4000x4000)
+const S3_DELETE_BATCH_SIZE = 1000;
 const ALLOWED_FORMATS = ['jpeg', 'png', 'webp'];
 const PRESIGNED_UPLOAD_EXPIRES_SECONDS = 300;
 const IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
@@ -349,16 +354,19 @@ export class MediaService {
   /** Best-effort S3 object deletion (used when deleting accounts or cleaning up unused media). */
   async deleteKeys(keys: string[]): Promise<void> {
     if (!keys.length) return;
-    try {
-      await this.s3.send(
-        new DeleteObjectsCommand({
-          Bucket: this.bucket,
-          Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-        }),
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.warn(`Best-effort S3 cleanup failed for ${keys.length} object(s): ${msg}`);
+    for (let i = 0; i < keys.length; i += S3_DELETE_BATCH_SIZE) {
+      const batch = keys.slice(i, i + S3_DELETE_BATCH_SIZE);
+      try {
+        await this.s3.send(
+          new DeleteObjectsCommand({
+            Bucket: this.bucket,
+            Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+          }),
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Best-effort S3 cleanup failed for ${batch.length} object(s): ${msg}`);
+      }
     }
   }
 

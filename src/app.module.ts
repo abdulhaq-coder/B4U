@@ -7,15 +7,23 @@ import { ProfileCompletedGuard } from './common/guards/profile-completed.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { validateEnv } from './config/env.validation';
 import { AdminModule } from './modules/admin/admin.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { AvailabilityModule } from './modules/availability/availability.module';
+import { BookingsModule } from './modules/bookings/bookings.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { ClientsModule } from './modules/clients/clients.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
 import { HealthModule } from './modules/health/health.module';
+import { LegalModule } from './modules/legal/legal.module';
 import { LocationsModule } from './modules/locations/locations.module';
 import { MailModule } from './modules/mail/mail.module';
 import { MediaModule } from './modules/media/media.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OwnerModule } from './modules/owner/owner.module';
 import { PostsModule } from './modules/posts/posts.module';
+import { PromosModule } from './modules/promos/promos.module';
 import { SalonsModule } from './modules/salons/salons.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { UsersModule } from './modules/users/users.module';
@@ -45,8 +53,16 @@ import { RedisModule } from './redis/redis.module';
     CatalogModule,
     SalonsModule,
     StaffModule,
+    NotificationsModule,
+    AvailabilityModule,
+    ClientsModule,
+    PromosModule,
+    ExpensesModule,
+    BookingsModule,
+    AnalyticsModule,
     PostsModule,
     AdminModule,
+    LegalModule,
     HealthModule,
   ],
   providers: [

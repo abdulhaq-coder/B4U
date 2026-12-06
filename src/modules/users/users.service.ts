@@ -1,5 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { Gender, ReviewStatus, Role, SocialProvider, User, UserStatus } from '@prisma/client';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BookingStatus,
+  Gender,
+  ReviewStatus,
+  Role,
+  SocialProvider,
+  User,
+  UserStatus,
+} from '@prisma/client';
 import { CURRENT_TERMS_VERSION } from '../../common/constants/legal';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
@@ -86,8 +94,126 @@ export class UsersService {
     });
   }
 
+  async getSettings(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        pushNotificationsEnabled: true,
+        promotionalEmailsEnabled: true,
+        passwordHash: true,
+        email: true,
+        role: true,
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+
+    return {
+      pushNotificationsEnabled: user.pushNotificationsEnabled,
+      promotionalEmailsEnabled: user.promotionalEmailsEnabled,
+      hasPassword: Boolean(user.passwordHash),
+      email: user.email,
+      role: user.role,
+    };
+  }
+
+  async updateSettings(
+    id: string,
+    data: {
+      pushNotificationsEnabled?: boolean;
+      promotionalEmailsEnabled?: boolean;
+    },
+  ) {
+    const existing = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        pushNotificationsEnabled: true,
+        promotionalEmailsEnabled: true,
+        passwordHash: true,
+        email: true,
+        role: true,
+      },
+    });
+
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'User not found',
+      });
+    }
+
+    const updateData: {
+      pushNotificationsEnabled?: boolean;
+      promotionalEmailsEnabled?: boolean;
+    } = {};
+
+    if (data.pushNotificationsEnabled !== undefined) {
+      updateData.pushNotificationsEnabled = data.pushNotificationsEnabled;
+    }
+    if (data.promotionalEmailsEnabled !== undefined) {
+      updateData.promotionalEmailsEnabled = data.promotionalEmailsEnabled;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return {
+        pushNotificationsEnabled: existing.pushNotificationsEnabled,
+        promotionalEmailsEnabled: existing.promotionalEmailsEnabled,
+        hasPassword: Boolean(existing.passwordHash),
+        email: existing.email,
+        role: existing.role,
+      };
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: updateData,
+      select: {
+        pushNotificationsEnabled: true,
+        promotionalEmailsEnabled: true,
+        passwordHash: true,
+        email: true,
+        role: true,
+      },
+    });
+
+    return {
+      pushNotificationsEnabled: updated.pushNotificationsEnabled,
+      promotionalEmailsEnabled: updated.promotionalEmailsEnabled,
+      hasPassword: Boolean(updated.passwordHash),
+      email: updated.email,
+      role: updated.role,
+    };
+  }
+
   async deleteAccount(id: string): Promise<{ mediaKeys: string[] }> {
     const result = await this.prisma.$transaction(async (tx) => {
+      const ownedBrand = await tx.brand.findUnique({
+        where: { ownerId: id },
+        select: { id: true },
+      });
+
+      if (ownedBrand) {
+        const upcomingBookingsCount = await tx.booking.count({
+          where: {
+            brandId: ownedBrand.id,
+            status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+            endsAt: { gt: new Date() },
+          },
+        });
+
+        if (upcomingBookingsCount > 0) {
+          throw new ConflictException({
+            code: 'OWNER_HAS_UPCOMING_BOOKINGS',
+            message: 'Please complete or cancel all upcoming bookings before deleting your account',
+          });
+        }
+      }
+
       const [assets, sessions, likedPosts, savedPosts, reportedPosts, authoredReviews] =
         await Promise.all([
           tx.mediaAsset.findMany({
@@ -117,26 +243,28 @@ export class UsersService {
         ]);
 
       // Decrement denormalized post engagement counters before cascading user deletion
+      const POST_UPDATE_BATCH_SIZE = 1000;
+
       const likedPostIds = likedPosts.map((row) => row.postId);
-      if (likedPostIds.length) {
+      for (let i = 0; i < likedPostIds.length; i += POST_UPDATE_BATCH_SIZE) {
         await tx.post.updateMany({
-          where: { id: { in: likedPostIds }, likesCount: { gt: 0 } },
+          where: { id: { in: likedPostIds.slice(i, i + POST_UPDATE_BATCH_SIZE) }, likesCount: { gt: 0 } },
           data: { likesCount: { decrement: 1 } },
         });
       }
 
       const savedPostIds = savedPosts.map((row) => row.postId);
-      if (savedPostIds.length) {
+      for (let i = 0; i < savedPostIds.length; i += POST_UPDATE_BATCH_SIZE) {
         await tx.post.updateMany({
-          where: { id: { in: savedPostIds }, savesCount: { gt: 0 } },
+          where: { id: { in: savedPostIds.slice(i, i + POST_UPDATE_BATCH_SIZE) }, savesCount: { gt: 0 } },
           data: { savesCount: { decrement: 1 } },
         });
       }
 
       const reportedPostIds = reportedPosts.map((row) => row.postId);
-      if (reportedPostIds.length) {
+      for (let i = 0; i < reportedPostIds.length; i += POST_UPDATE_BATCH_SIZE) {
         await tx.post.updateMany({
-          where: { id: { in: reportedPostIds }, reportsCount: { gt: 0 } },
+          where: { id: { in: reportedPostIds.slice(i, i + POST_UPDATE_BATCH_SIZE) }, reportsCount: { gt: 0 } },
           data: { reportsCount: { decrement: 1 } },
         });
       }
@@ -167,8 +295,13 @@ export class UsersService {
       // Delete authored posts first so PostMedia rows do not block MediaAsset deletion
       await tx.post.deleteMany({ where: { authorId: id } });
 
-      // Delete Brand (if owner) first so Branch / Service / Deal / BranchImage / Post rows are removed before MediaAsset
-      await tx.brand.deleteMany({ where: { ownerId: id } });
+      // Delete Brand (if owner) cleanly so bookings, branch posts, branch images, and related records do not block MediaAsset deletion
+      if (ownedBrand) {
+        await tx.post.deleteMany({ where: { branch: { brandId: ownedBrand.id } } });
+        await tx.branchImage.deleteMany({ where: { branch: { brandId: ownedBrand.id } } });
+        await tx.booking.deleteMany({ where: { brandId: ownedBrand.id } });
+        await tx.brand.delete({ where: { id: ownedBrand.id } });
+      }
 
       // Delete remaining media assets, sessions, social links, and user
       await tx.mediaAsset.deleteMany({ where: { ownerId: id } });

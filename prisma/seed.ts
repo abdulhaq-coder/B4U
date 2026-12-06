@@ -2,6 +2,7 @@ import 'dotenv/config';
 import * as argon2 from 'argon2';
 import { PrismaClient, Role, UserStatus } from '@prisma/client';
 import { SERVICE_CATEGORIES_SEED } from './data/categories.seed-data';
+import { LEGAL_DOCUMENTS_SEED } from './data/legal-documents.seed-data';
 
 const prisma = new PrismaClient();
 
@@ -109,6 +110,25 @@ async function seedCategories() {
   );
 }
 
+async function seedLegalDocuments() {
+  for (const doc of LEGAL_DOCUMENTS_SEED) {
+    await prisma.legalDocument.upsert({
+      where: { type: doc.type },
+      update: {},
+      create: {
+        type: doc.type,
+        slug: doc.slug,
+        title: doc.title,
+        version: doc.version,
+        content: doc.content,
+        effectiveDate: doc.effectiveDate,
+      },
+    });
+  }
+
+  console.log(`✅ Seeded ${LEGAL_DOCUMENTS_SEED.length} legal documents (idempotent).`);
+}
+
 async function main() {
   for (const [name, province] of cities) {
     await prisma.city.upsert({
@@ -119,6 +139,7 @@ async function main() {
   }
   console.log(`✅ Seeded ${cities.length} cities successfully.`);
   await seedCategories();
+  await seedLegalDocuments();
   await seedAdmin();
 }
 

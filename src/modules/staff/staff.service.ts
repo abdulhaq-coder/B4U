@@ -1,14 +1,17 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BookingStatus,
   BranchStatus,
   EarningType,
   MediaPurpose,
   PaymentMethod,
+  PaymentStatus,
   Prisma,
   WorkLogStatus,
 } from '@prisma/client';
@@ -35,6 +38,7 @@ import { VoidWorkLogDto } from './dto/void-work-log.dto';
 import {
   buildPublicStaffSelect,
   formatBranchDisplayName,
+  mapBookingToEarningsRecord,
   mapOwnerStaff,
   mapPublicStaff,
   mapWorkLogRecord,
@@ -495,11 +499,28 @@ export class StaffService {
       });
     }
 
-    const workLogCount = await this.prisma.staffWorkLog.count({
-      where: { staffId },
+    const upcomingBookingsCount = await this.prisma.booking.count({
+      where: {
+        staffId: existing.id,
+        status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+        endsAt: { gt: new Date() },
+      },
     });
 
-    if (workLogCount > 0) {
+    if (upcomingBookingsCount > 0) {
+      throw new ConflictException({
+        code: 'STAFF_HAS_UPCOMING_BOOKINGS',
+        message:
+          'Cannot delete staff member with upcoming pending or confirmed bookings. Please complete, cancel, or reassign them first.',
+      });
+    }
+
+    const [workLogCount, bookingCount] = await Promise.all([
+      this.prisma.staffWorkLog.count({ where: { staffId } }),
+      this.prisma.booking.count({ where: { staffId } }),
+    ]);
+
+    if (workLogCount > 0 || bookingCount > 0) {
       await this.prisma.staff.update({
         where: { id: staffId },
         data: { deletedAt: new Date(), isOnline: false },
@@ -509,7 +530,7 @@ export class StaffService {
         id: staffId,
         deleted: true,
         softDeleted: true,
-        message: 'Staff member archived to preserve financial work log history',
+        message: 'Staff member archived to preserve financial work log and booking history',
       };
     }
 
@@ -829,47 +850,164 @@ export class StaffService {
       ...(endUtc ? { lt: endUtc } : {}),
     };
 
-    const baseWhere: Prisma.StaffWorkLogWhereInput = {
+    const hasDateWindow = Boolean(startUtc || endUtc);
+
+    const logBaseWhere: Prisma.StaffWorkLogWhereInput = {
       staffId: staff.id,
-      ...(startUtc || endUtc ? { performedAt: performedAtFilter } : {}),
+      ...(hasDateWindow ? { performedAt: performedAtFilter } : {}),
     };
 
-    const completedWhere: Prisma.StaffWorkLogWhereInput = {
-      ...baseWhere,
+    const logCompletedWhere: Prisma.StaffWorkLogWhereInput = {
+      ...logBaseWhere,
       status: WorkLogStatus.COMPLETED,
     };
 
-    const voidedWhere: Prisma.StaffWorkLogWhereInput = {
-      ...baseWhere,
+    const logVoidedWhere: Prisma.StaffWorkLogWhereInput = {
+      ...logBaseWhere,
       status: WorkLogStatus.VOIDED,
     };
 
-    const recordsWhere: Prisma.StaffWorkLogWhereInput =
-      query.recordStatus === 'completed'
-        ? completedWhere
-        : query.recordStatus === 'voided'
-          ? voidedWhere
-          : baseWhere;
+    const bookingBaseWhere: Prisma.BookingWhereInput = {
+      staffId: staff.id,
+      ...(hasDateWindow
+        ? {
+            OR: [
+              {
+                status: BookingStatus.COMPLETED,
+                paymentStatus: PaymentStatus.PAID,
+                completedAt: performedAtFilter,
+              },
+              { status: { not: BookingStatus.COMPLETED }, startsAt: performedAtFilter },
+            ],
+          }
+        : {
+            OR: [
+              { status: BookingStatus.COMPLETED, paymentStatus: PaymentStatus.PAID },
+              { status: { not: BookingStatus.COMPLETED } },
+            ],
+          }),
+    };
 
-    const [completedAgg, voidedCount, recordsTotal, records] = await this.prisma.$transaction([
+    const bookingCompletedWhere: Prisma.BookingWhereInput = {
+      staffId: staff.id,
+      status: BookingStatus.COMPLETED,
+      paymentStatus: PaymentStatus.PAID,
+      ...(hasDateWindow ? { completedAt: performedAtFilter } : {}),
+    };
+
+    const shouldFetchLogs =
+      query.recordStatus === 'all' ||
+      query.recordStatus === 'completed' ||
+      query.recordStatus === 'voided';
+
+    const logRecordsWhere: Prisma.StaffWorkLogWhereInput =
+      query.recordStatus === 'completed'
+        ? logCompletedWhere
+        : query.recordStatus === 'voided'
+          ? logVoidedWhere
+          : logBaseWhere;
+
+    const shouldFetchBookings = query.recordStatus !== 'voided';
+    const bookingRecordsWhere: Prisma.BookingWhereInput =
+      query.recordStatus === 'completed'
+        ? bookingCompletedWhere
+        : query.recordStatus === 'confirmed'
+          ? { ...bookingBaseWhere, status: BookingStatus.CONFIRMED }
+          : query.recordStatus === 'pending'
+            ? { ...bookingBaseWhere, status: BookingStatus.PENDING }
+            : query.recordStatus === 'cancelled'
+              ? { ...bookingBaseWhere, status: BookingStatus.CANCELLED }
+              : bookingBaseWhere;
+
+    const fetchLimit = query.skip + query.limit;
+
+    const [
+      completedLogAgg,
+      voidedLogCount,
+      completedBookingAgg,
+      bookingStatusGroups,
+      matchingLogs,
+      matchingBookings,
+    ] = await Promise.all([
       this.prisma.staffWorkLog.aggregate({
-        where: completedWhere,
+        where: logCompletedWhere,
         _count: { _all: true },
         _sum: { amount: true, commissionAmount: true },
       }),
-      this.prisma.staffWorkLog.count({ where: voidedWhere }),
-      this.prisma.staffWorkLog.count({ where: recordsWhere }),
-      this.prisma.staffWorkLog.findMany({
-        where: recordsWhere,
-        orderBy: [{ performedAt: 'desc' }, { createdAt: 'desc' }],
-        skip: query.skip,
-        take: query.limit,
+      this.prisma.staffWorkLog.count({ where: logVoidedWhere }),
+      this.prisma.booking.aggregate({
+        where: bookingCompletedWhere,
+        _count: { _all: true },
+        _sum: { totalPrice: true, commissionTotal: true },
       }),
+      this.prisma.booking.groupBy({
+        by: ['status'],
+        where: bookingBaseWhere,
+        _count: { _all: true },
+      }),
+      shouldFetchLogs
+        ? this.prisma.staffWorkLog.findMany({
+            where: logRecordsWhere,
+            orderBy: [{ performedAt: 'desc' }, { createdAt: 'desc' }],
+            take: fetchLimit,
+          })
+        : Promise.resolve([]),
+      shouldFetchBookings
+        ? this.prisma.booking.findMany({
+            where: bookingRecordsWhere,
+            orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+            take: fetchLimit,
+            select: {
+              id: true,
+              bookingCode: true,
+              source: true,
+              staffId: true,
+              branchId: true,
+              totalPrice: true,
+              currency: true,
+              earningTypeSnapshot: true,
+              commissionTotal: true,
+              paymentMethod: true,
+              customerName: true,
+              customerPhone: true,
+              notes: true,
+              status: true,
+              cancellationReason: true,
+              cancelledAt: true,
+              startsAt: true,
+              completedAt: true,
+              createdAt: true,
+              items: {
+                orderBy: [{ sortOrder: 'asc' }],
+                select: {
+                  serviceId: true,
+                  dealId: true,
+                  itemName: true,
+                  commissionPercent: true,
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
-    const completedCount = completedAgg._count._all;
-    const grossRevenue = completedAgg._sum.amount ?? 0;
-    const commissionEarned = completedAgg._sum.commissionAmount ?? 0;
+    let confirmedCount = 0;
+    let pendingCount = 0;
+    let cancelledCount = 0;
+    let totalMatchingBookingsInBase = 0;
+    for (const grp of bookingStatusGroups) {
+      totalMatchingBookingsInBase += grp._count._all;
+      if (grp.status === BookingStatus.CONFIRMED) confirmedCount = grp._count._all;
+      else if (grp.status === BookingStatus.PENDING) pendingCount = grp._count._all;
+      else if (grp.status === BookingStatus.CANCELLED) cancelledCount = grp._count._all;
+    }
+
+    const completedCount = completedLogAgg._count._all + completedBookingAgg._count._all;
+    const grossRevenue =
+      (completedLogAgg._sum.amount ?? 0) + (completedBookingAgg._sum.totalPrice ?? 0);
+    const commissionEarned =
+      (completedLogAgg._sum.commissionAmount ?? 0) +
+      (completedBookingAgg._sum.commissionTotal ?? 0);
     const avgPerJob = completedCount > 0 ? Math.round(grossRevenue / completedCount) : 0;
 
     let totalEarnings: number;
@@ -887,6 +1025,29 @@ export class StaffService {
     }
 
     const currency = staff.branch.currency;
+
+    const unifiedRecords = [
+      ...matchingLogs.map((record) => mapWorkLogRecord(record, currency, 'MANUAL_WORK_LOG')),
+      ...matchingBookings.map((booking) => mapBookingToEarningsRecord(booking)),
+    ].sort((a, b) => {
+      const perfDiff = b.performedAt.getTime() - a.performedAt.getTime();
+      if (perfDiff !== 0) return perfDiff;
+      return b.createdAt.getTime() - a.createdAt.getTime();
+    });
+
+    const recordsTotal =
+      query.recordStatus === 'completed'
+        ? completedCount
+        : query.recordStatus === 'voided'
+          ? voidedLogCount
+          : query.recordStatus === 'confirmed'
+            ? confirmedCount
+            : query.recordStatus === 'pending'
+              ? pendingCount
+              : query.recordStatus === 'cancelled'
+                ? cancelledCount
+                : completedLogAgg._count._all + voidedLogCount + totalMatchingBookingsInBase;
+    const paginatedRecords = unifiedRecords.slice(query.skip, query.skip + query.limit);
 
     return {
       staff: mapOwnerStaff(staff),
@@ -906,15 +1067,18 @@ export class StaffService {
         avgPerJob,
       },
       statusCounts: {
-        all: completedCount + voidedCount,
+        all: completedCount + confirmedCount + pendingCount + cancelledCount + voidedLogCount,
         completed: completedCount,
-        voided: voidedCount,
+        confirmed: confirmedCount,
+        pending: pendingCount,
+        cancelled: cancelledCount,
+        voided: voidedLogCount,
       },
       total: recordsTotal,
       page: query.page,
       limit: query.limit,
       totalPages: Math.ceil(recordsTotal / query.limit),
-      records: records.map((record) => mapWorkLogRecord(record, currency)),
+      records: paginatedRecords,
     };
   }
 
@@ -959,7 +1123,14 @@ export class StaffService {
       performedAt: { gte: startUtc, lt: endUtc },
     };
 
-    const [logs, staffList] = await Promise.all([
+    const bookingWhere: Prisma.BookingWhereInput = {
+      branchId: branch.id,
+      status: BookingStatus.COMPLETED,
+      paymentStatus: PaymentStatus.PAID,
+      completedAt: { gte: startUtc, lt: endUtc },
+    };
+
+    const [logs, completedBookings, staffList, activeExpenses] = await Promise.all([
       this.prisma.staffWorkLog.findMany({
         where: logWhere,
         select: {
@@ -969,11 +1140,21 @@ export class StaffService {
           paymentMethod: true,
         },
       }),
+      this.prisma.booking.findMany({
+        where: bookingWhere,
+        select: {
+          staffId: true,
+          totalPrice: true,
+          commissionTotal: true,
+          paymentMethod: true,
+        },
+      }),
       this.prisma.staff.findMany({
         where: {
           OR: [
             { branchId: branch.id, deletedAt: null },
             { workLogs: { some: logWhere } },
+            { bookings: { some: bookingWhere } },
           ],
         },
         select: {
@@ -983,6 +1164,17 @@ export class StaffService {
           earningType: true,
           isOnline: true,
           avatar: { select: { key: true } },
+        },
+      }),
+      this.prisma.branchExpense.findMany({
+        where: {
+          branchId: branch.id,
+          voidedAt: null,
+          incurredAt: { gte: startUtc, lt: endUtc },
+        },
+        select: {
+          amount: true,
+          paymentMethod: true,
         },
       }),
     ]);
@@ -1014,36 +1206,54 @@ export class StaffService {
     let bankTransferTotal = 0;
     let totalStaffCommissionPayable = 0;
 
-    for (const log of logs) {
+    const accumulateEntry = (entry: {
+      staffId: string;
+      amount: number;
+      commissionAmount: number;
+      paymentMethod: PaymentMethod;
+    }) => {
       totalJobs += 1;
-      totalRevenue += log.amount;
-      totalStaffCommissionPayable += log.commissionAmount;
+      totalRevenue += entry.amount;
+      totalStaffCommissionPayable += entry.commissionAmount;
 
-      const row = breakdownMap.get(log.staffId);
+      const row = breakdownMap.get(entry.staffId);
       if (row) {
         row.jobsCount += 1;
-        row.revenueGenerated += log.amount;
-        row.commissionEarned += log.commissionAmount;
+        row.revenueGenerated += entry.amount;
+        row.commissionEarned += entry.commissionAmount;
       }
 
-      switch (log.paymentMethod) {
+      switch (entry.paymentMethod) {
         case PaymentMethod.CASH:
-          cashTotal += log.amount;
-          if (row) row.cashCollected += log.amount;
+          cashTotal += entry.amount;
+          if (row) row.cashCollected += entry.amount;
           break;
         case PaymentMethod.CARD:
-          cardTotal += log.amount;
-          if (row) row.cardCollected += log.amount;
+          cardTotal += entry.amount;
+          if (row) row.cardCollected += entry.amount;
           break;
         case PaymentMethod.ONLINE:
-          onlineTotal += log.amount;
-          if (row) row.onlineCollected += log.amount;
+          onlineTotal += entry.amount;
+          if (row) row.onlineCollected += entry.amount;
           break;
         case PaymentMethod.BANK_TRANSFER:
-          bankTransferTotal += log.amount;
-          if (row) row.bankTransferCollected += log.amount;
+          bankTransferTotal += entry.amount;
+          if (row) row.bankTransferCollected += entry.amount;
           break;
       }
+    };
+
+    for (const log of logs) {
+      accumulateEntry(log);
+    }
+
+    for (const booking of completedBookings) {
+      accumulateEntry({
+        staffId: booking.staffId,
+        amount: booking.totalPrice,
+        commissionAmount: booking.commissionTotal,
+        paymentMethod: booking.paymentMethod,
+      });
     }
 
     const staffBreakdown = [...breakdownMap.values()].sort((a, b) => {
@@ -1055,6 +1265,40 @@ export class StaffService {
       }
       return a.fullName.localeCompare(b.fullName);
     });
+
+    let rawTotalExpenses = 0;
+    let rawCashExpenses = 0;
+    for (const exp of activeExpenses) {
+      const amt = Number(exp.amount);
+      rawTotalExpenses += amt;
+      if (exp.paymentMethod === PaymentMethod.CASH) {
+        rawCashExpenses += amt;
+      }
+    }
+
+    const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+    const netOwnerRevenue = totalRevenue - totalStaffCommissionPayable;
+    const totalExpenses = round2(rawTotalExpenses);
+    const cashExpenses = round2(rawCashExpenses);
+    const expensesCount = activeExpenses.length;
+    const netCashInDrawer = round2(cashTotal - cashExpenses);
+    const netProfitAfterExpenses = round2(netOwnerRevenue - totalExpenses);
+
+    const totals = {
+      totalJobs,
+      totalRevenue,
+      cashTotal,
+      cardTotal,
+      onlineTotal,
+      bankTransferTotal,
+      totalStaffCommissionPayable,
+      netOwnerRevenue,
+      totalExpenses,
+      cashExpenses,
+      expensesCount,
+      netCashInDrawer,
+      netProfitAfterExpenses,
+    };
 
     return {
       branch: {
@@ -1069,16 +1313,8 @@ export class StaffService {
         startUtc: startUtc.toISOString(),
         endUtc: endUtc.toISOString(),
       },
-      totals: {
-        totalJobs,
-        totalRevenue,
-        cashTotal,
-        cardTotal,
-        onlineTotal,
-        bankTransferTotal,
-        totalStaffCommissionPayable,
-        netOwnerRevenue: totalRevenue - totalStaffCommissionPayable,
-      },
+      totals,
+      summary: totals,
       staffBreakdown,
     };
   }

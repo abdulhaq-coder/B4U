@@ -1,4 +1,11 @@
-import { EarningType, Prisma, StaffWorkLog } from '@prisma/client';
+import {
+  BookingSource,
+  BookingStatus,
+  EarningType,
+  PaymentMethod,
+  Prisma,
+  StaffWorkLog,
+} from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
 
 export const STAFF_DETAIL_INCLUDE = {
@@ -132,10 +139,15 @@ export function mapOwnerStaff(staff: StaffWithDetails) {
   };
 }
 
-export function mapWorkLogRecord(log: StaffWorkLog, currency: string) {
+export function mapWorkLogRecord(
+  log: StaffWorkLog,
+  currency: string,
+  source: 'WALK_IN' | 'MANUAL_WORK_LOG' = 'WALK_IN',
+) {
   return {
     id: log.id,
-    source: 'WALK_IN' as const,
+    source,
+    bookingCode: null as string | null,
     staffId: log.staffId,
     branchId: log.branchId,
     serviceId: log.serviceId,
@@ -156,6 +168,84 @@ export function mapWorkLogRecord(log: StaffWorkLog, currency: string) {
     voidedAt: log.voidedAt,
     performedAt: log.performedAt,
     createdAt: log.createdAt,
+  };
+}
+
+export interface StaffBookingRecordInput {
+  id: string;
+  bookingCode: string;
+  source: BookingSource;
+  staffId: string;
+  branchId: string;
+  totalPrice: number;
+  currency: string;
+  earningTypeSnapshot: EarningType;
+  commissionTotal: number;
+  paymentMethod: PaymentMethod;
+  customerName: string;
+  customerPhone: string | null;
+  notes: string | null;
+  status: BookingStatus;
+  cancellationReason: string | null;
+  cancelledAt: Date | null;
+  startsAt: Date;
+  completedAt: Date | null;
+  createdAt: Date;
+  items: Array<{
+    serviceId: string | null;
+    dealId: string | null;
+    itemName: string;
+    commissionPercent: number;
+  }>;
+}
+
+export function mapBookingToEarningsRecord(booking: StaffBookingRecordInput) {
+  const singleItem = booking.items.length === 1 ? booking.items[0] : null;
+  const serviceName =
+    booking.items.length > 0
+      ? booking.items.map((i) => i.itemName).join(' + ')
+      : 'Salon Booking';
+
+  let commissionPercent = 0;
+  if (booking.earningTypeSnapshot !== EarningType.SALARY) {
+    if (singleItem) {
+      commissionPercent = singleItem.commissionPercent;
+    } else if (booking.totalPrice > 0) {
+      commissionPercent = Math.round((booking.commissionTotal * 100) / booking.totalPrice);
+    }
+  }
+
+  return {
+    id: booking.id,
+    source: booking.source,
+    bookingCode: booking.bookingCode,
+    staffId: booking.staffId,
+    branchId: booking.branchId,
+    serviceId: singleItem?.serviceId ?? null,
+    dealId: singleItem?.dealId ?? null,
+    serviceName,
+    amount: booking.totalPrice,
+    currency: booking.currency,
+    earningTypeSnapshot: booking.earningTypeSnapshot,
+    commissionPercent,
+    commissionAmount: booking.commissionTotal,
+    earningLabel: formatWorkLogEarningLabel(
+      {
+        earningTypeSnapshot: booking.earningTypeSnapshot,
+        commissionPercent,
+        commissionAmount: booking.commissionTotal,
+      },
+      booking.currency,
+    ),
+    paymentMethod: booking.paymentMethod,
+    customerName: booking.customerName,
+    customerPhone: booking.customerPhone,
+    notes: booking.notes,
+    status: booking.status,
+    voidReason: booking.cancellationReason,
+    voidedAt: booking.cancelledAt,
+    performedAt: booking.completedAt ?? booking.startsAt,
+    createdAt: booking.createdAt,
   };
 }
 

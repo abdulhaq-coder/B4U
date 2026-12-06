@@ -30,7 +30,7 @@ import { computeBoundingBox, GeoBoundingBox, haversineDistanceKm } from './geo.u
 
 const MARKET_INSIGHTS_TTL_SECONDS = 60;
 const GEO_CANDIDATE_CAP = 2000;
-const INSIGHTS_BRANCH_CAP = 5000;
+const INSIGHTS_BRANCH_CAP = 1000;
 
 const WEEKDAY_ORDER: Record<Weekday, number> = {
   MONDAY: 0,
@@ -703,6 +703,8 @@ export class SalonsService {
       rating: r.rating,
       comment: r.comment,
       isVerifiedBooking: r.isVerifiedBooking,
+      ownerReply: r.ownerReply,
+      ownerRepliedAt: r.ownerRepliedAt,
       createdAt: r.createdAt,
       author: {
         id: r.author.id,
@@ -1177,7 +1179,17 @@ export class SalonsService {
       keyParts.push(`city:${params.cityId}`);
     }
     if (hasGeo) {
-      keyParts.push(`geo:${params.lat!.toFixed(2)}:${params.lng!.toFixed(2)}:${params.radiusKm}`);
+      const radiusBucket =
+        params.radiusKm <= 10
+          ? 10
+          : params.radiusKm <= 25
+            ? 25
+            : params.radiusKm <= 50
+              ? 50
+              : params.radiusKm <= 100
+                ? 100
+                : 200;
+      keyParts.push(`geo:${params.lat!.toFixed(1)}:${params.lng!.toFixed(1)}:${radiusBucket}`);
     }
     if (keyParts.length === 1) {
       keyParts.push('global');
@@ -1243,6 +1255,7 @@ export class SalonsService {
       }),
       this.prisma.service.findMany({
         where: { brandId: { in: uniqueBrandIds }, isActive: true },
+        distinct: ['brandId', 'categoryId'],
         select: {
           brandId: true,
           category: { select: { id: true, name: true, slug: true } },

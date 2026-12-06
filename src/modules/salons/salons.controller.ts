@@ -8,6 +8,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { AllowIncompleteProfile } from '../../common/decorators/allow-incomplete-profile.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -33,6 +34,7 @@ export class SalonsController {
 
   @OptionalAuth()
   @AllowIncompleteProfile()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('explore')
   @ApiOperation({
     summary: 'Explore nearby salons with geo-distance filtering, rich cards, and Market Insights',

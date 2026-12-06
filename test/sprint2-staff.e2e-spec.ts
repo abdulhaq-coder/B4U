@@ -1579,7 +1579,14 @@ describe('Sprint 2 QA — Staff Management, Commissions, Walk-In Work Logs, Dail
         completedCount: 2,
         avgPerJob: 3850,
       });
-      expect(customRes.body.statusCounts).toEqual({ all: 3, completed: 2, voided: 1 });
+      expect(customRes.body.statusCounts).toEqual({
+        all: 3,
+        completed: 2,
+        confirmed: 0,
+        pending: 0,
+        cancelled: 0,
+        voided: 1,
+      });
       expect(customRes.body.total).toBe(3);
 
       // recordStatus=voided returns only the voided record
@@ -1656,6 +1663,11 @@ describe('Sprint 2 QA — Staff Management, Commissions, Walk-In Work Logs, Dail
         bankTransferTotal: 2000,
         totalStaffCommissionPayable: 2655,
         netOwnerRevenue: 9045,
+        totalExpenses: 0,
+        cashExpenses: 0,
+        expensesCount: 0,
+        netCashInDrawer: 4500,
+        netProfitAfterExpenses: 9045,
       });
 
       // Verify staffBreakdown sorting: Zara (7700) first, then Areeba & Maham (2000 each, alpha order)

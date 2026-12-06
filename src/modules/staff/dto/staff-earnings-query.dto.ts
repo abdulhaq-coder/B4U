@@ -3,7 +3,13 @@ import { IsIn, IsOptional, Matches } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 import { EarningsPeriod } from '../../../common/utils/time.util';
 
-export type WorkLogRecordStatusFilter = 'all' | 'completed' | 'voided';
+export type WorkLogRecordStatusFilter =
+  | 'all'
+  | 'completed'
+  | 'confirmed'
+  | 'pending'
+  | 'cancelled'
+  | 'voided';
 
 export class StaffEarningsQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
@@ -32,11 +38,11 @@ export class StaffEarningsQueryDto extends PaginationQueryDto {
   to?: string;
 
   @ApiPropertyOptional({
-    description: 'Filter paginated work log records by status',
-    enum: ['all', 'completed', 'voided'],
+    description: 'Filter paginated unified earnings records (bookings + manual work logs) by status',
+    enum: ['all', 'completed', 'confirmed', 'pending', 'cancelled', 'voided'],
     default: 'all',
   })
   @IsOptional()
-  @IsIn(['all', 'completed', 'voided'])
+  @IsIn(['all', 'completed', 'confirmed', 'pending', 'cancelled', 'voided'])
   recordStatus: WorkLogRecordStatusFilter = 'all';
 }

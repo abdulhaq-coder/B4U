@@ -1,5 +1,6 @@
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -8,10 +9,16 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { parseCsv } from './common/utils/csv.util';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
+
+  // Explicit body-size caps (multipart file uploads remain handled by Multer)
+  app.useBodyParser('json', { limit: '256kb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '100kb' });
 
   // Behind reverse proxy (Nginx / Cloudflare / AWS ALB)
-  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  app.set('trust proxy', 1);
 
   app.use(helmet());
   app.use(cookieParser());
@@ -49,7 +56,9 @@ async function bootstrap() {
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
   console.log(`🚀 Salon API server is running on http://localhost:${port}/api/v1`);
-  console.log(`📚 Swagger documentation available at http://localhost:${port}/docs`);
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`📚 Swagger documentation available at http://localhost:${port}/docs`);
+  }
 }
 bootstrap();
 
