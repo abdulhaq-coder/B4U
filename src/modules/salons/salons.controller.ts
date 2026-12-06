@@ -52,6 +52,7 @@ export class SalonsController {
   }
 
   @ApiBearerAuth()
+  @Roles(Role.CUSTOMER)
   @AllowIncompleteProfile()
   @Get('saved')
   @ApiOperation({
@@ -59,6 +60,7 @@ export class SalonsController {
   })
   @ApiResponse({ status: 200, description: 'Paginated list of saved approved salons' })
   @ApiResponse({ status: 400, description: 'Invalid coordinates or pagination parameters' })
+  @ApiResponse({ status: 403, description: 'Customer role required' })
   listSaved(@CurrentUser() user: AuthUser, @Query() query: ListSavedSalonsQueryDto) {
     return this.salons.listSavedSalons(user.id, query);
   }
@@ -79,6 +81,7 @@ export class SalonsController {
   }
 
   @ApiBearerAuth()
+  @Roles(Role.CUSTOMER)
   @AllowIncompleteProfile()
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
@@ -87,6 +90,7 @@ export class SalonsController {
     summary: 'Toggle save (favorite) status on an approved salon branch',
   })
   @ApiResponse({ status: 200, description: 'Salon save status toggled' })
+  @ApiResponse({ status: 403, description: 'Customer role required' })
   @ApiResponse({ status: 404, description: 'Approved salon branch not found' })
   toggleSave(
     @Param('branchId', ParseUUIDPipe) branchId: string,

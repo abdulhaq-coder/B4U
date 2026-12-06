@@ -1,6 +1,7 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Query } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { Role } from '@prisma/client';
 import { AllowIncompleteProfile } from '../../common/decorators/allow-incomplete-profile.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { OptionalAuth } from '../../common/decorators/optional-auth.decorator';
@@ -23,7 +24,11 @@ export class ClientHomeController {
   })
   @ApiResponse({ status: 200, description: 'Aggregated Client Home screen payload' })
   @ApiResponse({ status: 400, description: 'Invalid coordinates or query parameters' })
+  @ApiResponse({ status: 403, description: 'Only customers or guests may access Client Home' })
   getHome(@Query() query: ClientHomeQueryDto, @CurrentUser() viewer?: AuthUser) {
+    if (viewer && viewer.role !== Role.CUSTOMER) {
+      throw new ForbiddenException('Client Home is only accessible to customer accounts');
+    }
     return this.clientHome.getHome(query, viewer);
   }
 }

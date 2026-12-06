@@ -53,6 +53,7 @@ describe('Client Sprint 2 — Client Home, Saved Salons, Stylist Search, Dual Re
   const cust2Email = `cs2_cust2_${runId}@example.com`;
   const custDeleteEmail = `cs2_custdel_${runId}@example.com`;
 
+  let adminToken = '';
   let ownerAToken = '';
   let ownerAId = '';
   let ownerBId = '';
@@ -306,6 +307,18 @@ describe('Client Sprint 2 — Client Home, Saved Salons, Stylist Search, Dual Re
       orderBy: { sortOrder: 'asc' },
     });
     categoryId = cat!.id;
+
+    // Admin login for RBAC negative verification
+    const adminLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', nextIp())
+      .send({
+        email: process.env.ADMIN_EMAIL || 'admin@salon.local',
+        password: process.env.ADMIN_PASSWORD || 'ChangeMe-Strong-Pass-123',
+        role: 'ADMIN',
+      })
+      .expect(200);
+    adminToken = adminLogin.body.accessToken;
 
     // Register users
     const ownerA = await registerAndVerify(ownerAEmail, 'Owner Alpha', 'OWNER', karachiCityId);
@@ -1017,13 +1030,43 @@ describe('Client Sprint 2 — Client Home, Saved Salons, Stylist Search, Dual Re
         .set('X-Forwarded-For', nextIp())
         .expect(200);
     });
+
+    it('1.5 Strictly enforces Option A RBAC on GET /api/v1/client/home: blocks OWNER and ADMIN with 403 while allowing guest and CUSTOMER with 200', async () => {
+      // Guest -> 200
+      await request(app.getHttpServer())
+        .get('/api/v1/client/home')
+        .set('X-Forwarded-For', nextIp())
+        .expect(200);
+
+      // Customer -> 200
+      await request(app.getHttpServer())
+        .get('/api/v1/client/home')
+        .set('Authorization', `Bearer ${cust1Token}`)
+        .set('X-Forwarded-For', nextIp())
+        .expect(200);
+
+      // Owner -> 403 Forbidden
+      await request(app.getHttpServer())
+        .get('/api/v1/client/home')
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .set('X-Forwarded-For', nextIp())
+        .expect(403);
+
+      // Admin -> 403 Forbidden
+      await request(app.getHttpServer())
+        .get('/api/v1/client/home')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Forwarded-For', nextIp())
+        .expect(403);
+    });
   });
 
   // =========================================================================
   // 2. Saved / Favorite Salons
   // =========================================================================
   describe('2. Saved / Favorite Salons (POST /salons/:branchId/save, GET /salons/saved, isSaved propagation)', () => {
-    it('2.1 Blocks unauthenticated access with 401 and rejects non-approved/non-existent branches with 404', async () => {
+    it('2.1 Blocks unauthenticated access with 401, blocks OWNER & ADMIN with 403, and rejects non-approved/non-existent branches with 404', async () => {
+      // Unauthenticated -> 401
       await request(app.getHttpServer())
         .post(`/api/v1/salons/${branchMainId}/save`)
         .set('X-Forwarded-For', nextIp())
@@ -1033,6 +1076,32 @@ describe('Client Sprint 2 — Client Home, Saved Salons, Stylist Search, Dual Re
         .get('/api/v1/salons/saved')
         .set('X-Forwarded-For', nextIp())
         .expect(401);
+
+      // OWNER -> 403 Forbidden on both save & saved
+      await request(app.getHttpServer())
+        .post(`/api/v1/salons/${branchMainId}/save`)
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .set('X-Forwarded-For', nextIp())
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .get('/api/v1/salons/saved')
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .set('X-Forwarded-For', nextIp())
+        .expect(403);
+
+      // ADMIN -> 403 Forbidden on both save & saved
+      await request(app.getHttpServer())
+        .post(`/api/v1/salons/${branchMainId}/save`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Forwarded-For', nextIp())
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .get('/api/v1/salons/saved')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .set('X-Forwarded-For', nextIp())
+        .expect(403);
 
       const pendingRes = await request(app.getHttpServer())
         .post(`/api/v1/salons/${branchPendingId}/save`)
