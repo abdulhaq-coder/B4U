@@ -13,6 +13,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { AllowIncompleteProfile } from '../../common/decorators/allow-incomplete-profile.decorator';
@@ -26,6 +27,7 @@ import { LocationsService } from '../locations/locations.service';
 import { MediaService } from '../media/media.service';
 import { DeleteAccountDto } from './dto/delete-account.dto';
 import { EditProfileDto } from './dto/edit-profile.dto';
+import { UpdateUserSettingsDto } from './dto/update-user-settings.dto';
 import { nextStepFor, toPublicUser } from './user.mapper';
 import { UsersService } from './users.service';
 
@@ -117,10 +119,31 @@ export class UsersController {
   }
 
   @AllowIncompleteProfile()
+  @Get('settings')
+  @ApiOperation({ summary: 'Get current user notification & communication settings' })
+  @ApiResponse({ status: 200, description: 'Current user settings returned' })
+  getSettings(@CurrentUser() authUser: AuthUser) {
+    return this.users.getSettings(authUser.id);
+  }
+
+  @AllowIncompleteProfile()
+  @Patch('settings')
+  @ApiOperation({ summary: 'Update push notification and promotional email preferences' })
+  @ApiResponse({ status: 200, description: 'User settings updated successfully' })
+  updateSettings(@CurrentUser() authUser: AuthUser, @Body() dto: UpdateUserSettingsDto) {
+    return this.users.updateSettings(authUser.id, dto);
+  }
+
+  @AllowIncompleteProfile()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Delete('me')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Delete account and all associated personal data (App Store & Play Store required)' })
   @ApiResponse({ status: 200, description: 'Account permanently deleted' })
+  @ApiResponse({
+    status: 409,
+    description: 'Owner has active upcoming bookings that must be completed or cancelled before account deletion',
+  })
   async deleteAccount(
     @CurrentUser() authUser: AuthUser,
     @Body() dto: DeleteAccountDto,

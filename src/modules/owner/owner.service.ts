@@ -23,6 +23,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { Step1OnboardingDto } from './dto/step1-onboarding.dto';
 import { Step3HoursDto } from './dto/step3-hours.dto';
+import { UpdateBranchDto } from './dto/update-branch.dto';
+import { UpdateBrandDto } from './dto/update-brand.dto';
 
 @Injectable()
 export class OwnerService {
@@ -553,6 +555,342 @@ export class OwnerService {
       })),
       hours: this.formatBranchHours(full.hours),
       history: full.history,
+    };
+  }
+
+  /** Aggregated Edit Salon Profile payload: Owner summary + Brand + all ordered Branches */
+  async getSalonProfile(ownerId: string) {
+    const [user, brand] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: ownerId },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          avatar: { select: { key: true } },
+        },
+      }),
+      this.prisma.brand.findUnique({
+        where: { ownerId },
+        include: {
+          logo: { select: { id: true, key: true } },
+          branches: {
+            orderBy: { createdAt: 'asc' },
+            include: {
+              city: { select: { name: true, province: true } },
+              images: {
+                orderBy: { sortOrder: 'asc' },
+                include: { media: { select: { id: true, key: true } } },
+              },
+              hours: { orderBy: { day: 'asc' } },
+            },
+          },
+        },
+      }),
+    ]);
+
+    if (!user) {
+      throw new NotFoundException({
+        code: 'USER_NOT_FOUND',
+        message: 'Owner account not found',
+      });
+    }
+
+    const owner = {
+      id: user.id,
+      fullName: user.fullName,
+      email: user.email,
+      phone: user.phone,
+      avatarUrl: user.avatar ? mediaUrl(user.avatar.key) : null,
+    };
+
+    if (!brand) {
+      return {
+        hasBrand: false,
+        owner,
+        brand: null,
+        branches: [],
+      };
+    }
+
+    return {
+      hasBrand: true,
+      owner,
+      brand: {
+        id: brand.id,
+        name: brand.name,
+        bio: brand.bio,
+        logoId: brand.logoId,
+        logoUrl: brand.logo ? mediaUrl(brand.logo.key) : null,
+        currency: brand.currency.trim(),
+        verifiedAt: brand.verifiedAt,
+        isTrusted: brand.isTrusted,
+        branchLimit: brand.branchLimit,
+      },
+      branches: brand.branches.map((b) => ({
+        id: b.id,
+        name: b.name,
+        displayName: b.name ? `${brand.name} – ${b.name}` : brand.name,
+        phone: b.phone,
+        addressLine: b.addressLine,
+        cityId: b.cityId,
+        city: b.city.name,
+        province: b.city.province,
+        latitude: b.latitude,
+        longitude: b.longitude,
+        type: b.type,
+        timezone: b.timezone,
+        currency: b.currency.trim(),
+        status: b.status,
+        rejectionReason: b.rejectionReason,
+        ratingAvg: b.ratingAvg,
+        reviewsCount: b.reviewsCount,
+        images: b.images.map((img) => ({
+          id: img.media.id,
+          url: mediaUrl(img.media.key),
+          sortOrder: img.sortOrder,
+        })),
+        hours: this.formatBranchHours(b.hours),
+      })),
+    };
+  }
+
+  /** Update brand-level profile details (name, bio, logo, currency) */
+  async updateBrandProfile(ownerId: string, dto: UpdateBrandDto) {
+    const existing = await this.prisma.brand.findUnique({ where: { ownerId } });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'BRAND_NOT_FOUND',
+        message: 'Brand not found. Complete salon onboarding first.',
+      });
+    }
+
+    const updatedBrand = await this.prisma.$transaction(async (tx) => {
+      let logoIdToRelease: string | null = null;
+
+      if (dto.logoId !== undefined) {
+        if (dto.logoId === null) {
+          if (existing.logoId) {
+            logoIdToRelease = existing.logoId;
+          }
+        } else if (dto.logoId !== existing.logoId) {
+          await this.media.claim(tx, {
+            ids: [dto.logoId],
+            ownerId,
+            purpose: MediaPurpose.BRAND_LOGO,
+            usedBy: `BRAND:${existing.id}`,
+          });
+          if (existing.logoId) {
+            logoIdToRelease = existing.logoId;
+          }
+        }
+      }
+
+      const brand = await tx.brand.update({
+        where: { id: existing.id },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name } : {}),
+          ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
+          ...(dto.logoId !== undefined ? { logoId: dto.logoId } : {}),
+          ...(dto.currency !== undefined ? { currency: dto.currency } : {}),
+        },
+        include: {
+          logo: { select: { id: true, key: true } },
+        },
+      });
+
+      if (logoIdToRelease) {
+        await this.media.release(tx, [logoIdToRelease]);
+      }
+
+      const oldCurrency = existing.currency.trim();
+      if (dto.currency !== undefined && dto.currency !== oldCurrency) {
+        await tx.branch.updateMany({
+          where: {
+            brandId: existing.id,
+            currency: existing.currency,
+          },
+          data: {
+            currency: dto.currency,
+          },
+        });
+      }
+
+      return brand;
+    });
+
+    return {
+      message: 'Brand profile updated successfully',
+      brand: {
+        id: updatedBrand.id,
+        name: updatedBrand.name,
+        bio: updatedBrand.bio,
+        logoId: updatedBrand.logoId,
+        logoUrl: updatedBrand.logo ? mediaUrl(updatedBrand.logo.key) : null,
+        currency: updatedBrand.currency.trim(),
+        verifiedAt: updatedBrand.verifiedAt,
+        isTrusted: updatedBrand.isTrusted,
+        branchLimit: updatedBrand.branchLimit,
+      },
+    };
+  }
+
+  /** Update branch-level profile details & photo gallery (allowed for DRAFT, REJECTED, and APPROVED) */
+  async updateBranchProfile(ownerId: string, branchId: string, dto: UpdateBranchDto) {
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      include: {
+        brand: true,
+        city: true,
+        images: { select: { mediaId: true } },
+      },
+    });
+
+    if (!branch) {
+      throw new NotFoundException({
+        code: 'BRANCH_NOT_FOUND',
+        message: 'Branch not found',
+      });
+    }
+    if (branch.brand.ownerId !== ownerId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'You do not have access to this branch',
+      });
+    }
+
+    if (branch.status === BranchStatus.SUSPENDED) {
+      throw new ConflictException({
+        code: 'BRANCH_SUSPENDED',
+        message: 'Cannot edit a suspended branch. Contact support.',
+      });
+    }
+    if (branch.status === BranchStatus.PENDING_APPROVAL) {
+      throw new ConflictException({
+        code: 'BRANCH_PENDING_REVIEW',
+        message: 'Cannot edit branch details while pending admin review',
+      });
+    }
+
+    let targetCity = branch.city;
+    if (dto.cityId !== undefined) {
+      const city = await this.locations.findCity(dto.cityId);
+      if (!city) {
+        throw new BadRequestException({
+          code: 'CITY_NOT_FOUND',
+          message: 'City not found. Please fetch a valid cityId from GET /api/v1/locations/cities',
+        });
+      }
+      if (!city.isActive) {
+        throw new BadRequestException({
+          code: 'CITY_INACTIVE',
+          message: 'Selected city is currently inactive',
+        });
+      }
+      targetCity = city;
+    }
+
+    let normalizedPhone: string | undefined;
+    if (dto.phone !== undefined) {
+      const parsed = toE164(dto.phone, targetCity.countryCode.trim().toUpperCase());
+      if (!parsed) {
+        throw new BadRequestException({
+          code: 'INVALID_PHONE',
+          message: 'Invalid branch phone number',
+        });
+      }
+      normalizedPhone = parsed;
+    }
+
+    if (dto.timezone !== undefined) {
+      this.assertValidTimezone(dto.timezone);
+    }
+
+    const nextLat = dto.latitude !== undefined ? dto.latitude : branch.latitude;
+    const nextLng = dto.longitude !== undefined ? dto.longitude : branch.longitude;
+    if ((nextLat === null) !== (nextLng === null)) {
+      throw new BadRequestException({
+        code: 'INVALID_COORDINATES',
+        message: 'Both latitude and longitude must be provided together (or both cleared to null)',
+      });
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.imageIds !== undefined) {
+        const oldImageIds = branch.images.map((img) => img.mediaId);
+
+        await this.media.claim(tx, {
+          ids: dto.imageIds,
+          ownerId,
+          purpose: MediaPurpose.BRANCH_IMAGE,
+          usedBy: `BRANCH:${branch.id}`,
+        });
+
+        await tx.branchImage.deleteMany({ where: { branchId: branch.id } });
+        await tx.branchImage.createMany({
+          data: dto.imageIds.map((mediaId, sortOrder) => ({
+            branchId: branch.id,
+            mediaId,
+            sortOrder,
+          })),
+        });
+
+        const nextImageIds = new Set(dto.imageIds);
+        const removedIds = oldImageIds.filter((id) => !nextImageIds.has(id));
+        if (removedIds.length > 0) {
+          await this.media.release(tx, removedIds);
+        }
+      }
+
+      return tx.branch.update({
+        where: { id: branch.id },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name } : {}),
+          ...(normalizedPhone !== undefined ? { phone: normalizedPhone } : {}),
+          ...(dto.addressLine !== undefined ? { addressLine: dto.addressLine } : {}),
+          ...(dto.cityId !== undefined ? { cityId: dto.cityId } : {}),
+          ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
+          ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
+          ...(dto.type !== undefined ? { type: dto.type } : {}),
+          ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
+          ...(dto.currency !== undefined ? { currency: dto.currency } : {}),
+        },
+        include: {
+          brand: { select: { id: true, name: true } },
+          city: { select: { name: true, province: true } },
+          images: {
+            orderBy: { sortOrder: 'asc' },
+            include: { media: { select: { id: true, key: true } } },
+          },
+          hours: { orderBy: { day: 'asc' } },
+        },
+      });
+    });
+
+    return {
+      message: 'Branch profile updated successfully',
+      id: updated.id,
+      brandId: updated.brandId,
+      name: updated.name,
+      displayName: updated.name ? `${updated.brand.name} – ${updated.name}` : updated.brand.name,
+      phone: updated.phone,
+      addressLine: updated.addressLine,
+      cityId: updated.cityId,
+      city: updated.city.name,
+      province: updated.city.province,
+      latitude: updated.latitude,
+      longitude: updated.longitude,
+      type: updated.type,
+      timezone: updated.timezone,
+      currency: updated.currency.trim(),
+      status: updated.status,
+      images: updated.images.map((img) => ({
+        id: img.media.id,
+        url: mediaUrl(img.media.key),
+        sortOrder: img.sortOrder,
+      })),
+      hours: this.formatBranchHours(updated.hours),
     };
   }
 

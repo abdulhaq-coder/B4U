@@ -168,6 +168,7 @@ jobs:
             printf 'B64_AUTH=%q\n' "$B64_AUTH"
             cat <<'REMOTE_EOF'
             set -euo pipefail
+            run_deploy() {
             APP_DIR="$1"
             COMPOSE_FILE="$2"
             PORT="$3"
@@ -211,13 +212,13 @@ jobs:
 
             echo "==> Pushing Prisma schema..."
             if [ "$BRANCH" = "main" ]; then
-              docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate
+              docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate </dev/null
             else
-              docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate --accept-data-loss
+              docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api ./node_modules/.bin/prisma db push --skip-generate --accept-data-loss </dev/null
             fi
 
             echo "==> Running idempotent seed..."
-            docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api node dist/prisma/seed.js
+            docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" exec -T api node dist/prisma/seed.js </dev/null
 
             echo "==> Pruning unused Docker images to save EBS space..."
             docker image prune -f
@@ -239,6 +240,8 @@ jobs:
               docker compose -p "$PROJECT_NAME" -f "$COMPOSE_FILE" logs --tail=60 api >&2 || true
               exit 1
             fi
+            }
+            run_deploy "$@"
           REMOTE_EOF
           } | ssh -o BatchMode=yes -i ~/.ssh/deploy_key "ubuntu@${EC2_HOST}" bash -s -- \
             "$APP_DIR" "$COMPOSE_FILE" "$PORT" "$BRANCH" "$GH_REPO" "$ENV_NAME"

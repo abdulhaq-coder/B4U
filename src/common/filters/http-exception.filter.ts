@@ -43,6 +43,30 @@ export class HttpExceptionFilter implements ExceptionFilter {
           message = obj.error;
         }
       }
+    } else if (typeof exception === 'object' && exception !== null) {
+      const err = exception as {
+        status?: unknown;
+        statusCode?: unknown;
+        type?: unknown;
+      };
+      const errStatus =
+        typeof err.status === 'number'
+          ? err.status
+          : typeof err.statusCode === 'number'
+            ? err.statusCode
+            : null;
+
+      if (errStatus === HttpStatus.PAYLOAD_TOO_LARGE || err.type === 'entity.too.large') {
+        status = HttpStatus.PAYLOAD_TOO_LARGE;
+        code = 'PAYLOAD_TOO_LARGE';
+        message = 'Request payload is too large';
+      } else if (errStatus === HttpStatus.BAD_REQUEST || err.type === 'entity.parse.failed') {
+        status = HttpStatus.BAD_REQUEST;
+        code = 'BAD_REQUEST';
+        message = 'Malformed request payload';
+      } else {
+        this.logger.error(`Unhandled Exception at ${request.method} ${request.url}`, exception);
+      }
     } else {
       this.logger.error(`Unhandled Exception at ${request.method} ${request.url}`, exception);
     }
@@ -69,6 +93,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
         return 'NOT_FOUND';
       case HttpStatus.CONFLICT:
         return 'CONFLICT';
+      case HttpStatus.PAYLOAD_TOO_LARGE:
+        return 'PAYLOAD_TOO_LARGE';
       case HttpStatus.TOO_MANY_REQUESTS:
         return 'TOO_MANY_REQUESTS';
       case HttpStatus.SERVICE_UNAVAILABLE:

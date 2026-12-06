@@ -42,6 +42,33 @@ enum MediaPurpose {
   BRAND_LOGO
   BRANCH_IMAGE
   SERVICE_IMAGE
+  DEAL_IMAGE
+  CATEGORY_IMAGE
+  POST_IMAGE
+  POST_VIDEO
+  VIDEO_THUMBNAIL
+  STAFF_AVATAR
+}
+
+enum PostStatus {
+  PUBLISHED
+  HIDDEN
+  REMOVED
+}
+
+enum PostReportReason {
+  SPAM
+  INAPPROPRIATE
+  COPYRIGHT
+  MISLEADING
+  HARASSMENT
+  OTHER
+}
+
+enum PostReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
 }
 
 enum BranchStatus {
@@ -68,6 +95,101 @@ enum Weekday {
   SUNDAY
 }
 
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+}
+
+enum EarningType {
+  SALARY
+  COMMISSION
+  HYBRID
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  ONLINE
+  BANK_TRANSFER
+}
+
+enum WorkLogStatus {
+  COMPLETED
+  VOIDED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum BookingSource {
+  APP
+  WALK_IN
+}
+
+enum CancelledBy {
+  CUSTOMER
+  OWNER
+  SYSTEM
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+enum NotificationType {
+  BOOKING_REQUESTED
+  BOOKING_CONFIRMED
+  BOOKING_REJECTED
+  BOOKING_COMPLETED
+  BOOKING_CANCELLED
+  BOOKING_RESCHEDULED
+  BOOKING_NO_SHOW
+  BOOKING_REMINDER
+  REVIEW_REPLIED
+  PAYMENT_RECEIVED
+  SYSTEM
+}
+
+enum PromoDiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum ExpenseCategory {
+  SUPPLIES
+  UTILITIES
+  RENT
+  STAFF_ADVANCE
+  MARKETING
+  MAINTENANCE
+  OTHER
+}
+
+enum TimeOffType {
+  LEAVE
+  BREAK
+  SICK
+  PERSONAL
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
+  WEB
+}
+
+enum LegalDocumentType {
+  PRIVACY_POLICY
+  TERMS_OF_SERVICE
+}
+
 model User {
   id              String     @id @default(uuid())
   email           String     @unique
@@ -90,12 +212,14 @@ model User {
   avatarId String?     @unique
   avatar   MediaAsset? @relation("UserAvatar", fields: [avatarId], references: [id], onDelete: SetNull)
 
-  failedLoginCount Int       @default(0)
-  lockedUntil      DateTime?
-  twoFactorEnabled Boolean   @default(false)
-  twoFactorSecret  String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  failedLoginCount         Int       @default(0)
+  lockedUntil              DateTime?
+  twoFactorEnabled         Boolean   @default(false)
+  twoFactorSecret          String?
+  pushNotificationsEnabled Boolean   @default(true)
+  promotionalEmailsEnabled Boolean   @default(false)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   sessions         Session[]
   socialAccounts   SocialAccount[]
@@ -103,6 +227,17 @@ model User {
   brand            Brand?
   reviewedBranches Branch[]              @relation("BranchReviewer")
   branchHistory    BranchStatusHistory[] @relation("BranchHistoryActor")
+  posts            Post[]                @relation("PostAuthor")
+  moderatedPosts   Post[]                @relation("PostModerator")
+  postLikes        PostLike[]
+  postSaves        PostSave[]
+  postReports      PostReport[]          @relation("PostReporter")
+  reviewedReports  PostReport[]          @relation("PostReportReviewer")
+  reviews          Review[]              @relation("ReviewAuthor")
+  bookings         Booking[]             @relation("BookingCustomer")
+  notifications    Notification[]
+  deviceTokens     DeviceToken[]
+  salonClients     SalonClient[]
 
   @@index([cityId])
   @@map("users")
@@ -167,20 +302,29 @@ model Session {
 }
 
 model MediaAsset {
-  id        String       @id @default(uuid())
-  ownerId   String
-  owner     User         @relation("MediaOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  purpose   MediaPurpose
-  key       String       @unique
-  width     Int
-  height    Int
-  sizeBytes Int
-  usedBy    String? // "USER:<id>", "BRANCH:<id>" ... null = abhi kahin lagi nahi
-  createdAt DateTime     @default(now())
+  id          String       @id @default(uuid())
+  ownerId     String
+  owner       User         @relation("MediaOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  purpose     MediaPurpose
+  key         String       @unique
+  mimeType    String       @default("image/webp")
+  width       Int
+  height      Int
+  sizeBytes   Int
+  durationSec Int?
+  confirmedAt DateTime?    @default(now())
+  usedBy      String? // "USER:<id>", "BRANCH:<id>" ... null = abhi kahin lagi nahi
+  createdAt   DateTime     @default(now())
 
-  avatarOf    User?        @relation("UserAvatar")
-  brandLogoOf Brand?       @relation("BrandLogo")
-  branchImage BranchImage? @relation("BranchImageMedia")
+  avatarOf         User?            @relation("UserAvatar")
+  brandLogoOf      Brand?           @relation("BrandLogo")
+  branchImage      BranchImage?     @relation("BranchImageMedia")
+  categoryImage    ServiceCategory? @relation("CategoryImage")
+  serviceImage     Service?         @relation("ServiceImage")
+  dealImage        Deal?            @relation("DealImage")
+  postMedia        PostMedia?       @relation("PostMediaAsset")
+  videoThumbnailOf PostMedia?       @relation("PostMediaThumbnail")
+  staffAvatar      Staff?           @relation("StaffAvatar")
 
   @@index([ownerId, usedBy])
   @@map("media_assets")
@@ -197,9 +341,20 @@ model Brand {
   verifiedAt  DateTime? // pehli branch approve hone par
   isTrusted   Boolean     @default(false) // true ho to naye branches khud approve
   branchLimit Int         @default(5)
+  currency    String      @default("PKR") @db.Char(3)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
-  branches    Branch[]
+  branches      Branch[]
+  services      Service[]
+  deals         Deal[]
+  staffMembers  Staff[]
+  workLogs      StaffWorkLog[]
+  bookings      Booking[]
+  holidays      BranchHoliday[]
+  staffTimeOffs StaffTimeOff[]
+  clients       SalonClient[]
+  promoCodes    PromoCode[]
+  expenses      BranchExpense[]
 
   @@map("brands")
 }
@@ -217,6 +372,9 @@ model Branch {
   longitude        Float?
   type             SalonType
   timezone         String       @default("Asia/Karachi")
+  currency         String       @default("PKR") @db.Char(3)
+  ratingAvg        Float        @default(0)
+  reviewsCount     Int          @default(0)
   status           BranchStatus @default(DRAFT)
   rejectionReason  String?
   step1CompletedAt DateTime?
@@ -230,13 +388,26 @@ model Branch {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  images  BranchImage[]
-  hours   BranchHours[]
-  history BranchStatusHistory[]
+  images           BranchImage[]
+  hours            BranchHours[]
+  history          BranchStatusHistory[]
+  posts            Post[]
+  serviceOverrides BranchService[]
+  dealBranches     DealBranch[]
+  reviews          Review[]
+  staffMembers     Staff[]
+  workLogs         StaffWorkLog[]
+  bookings         Booking[]
+  holidays         BranchHoliday[]
+  staffTimeOffs    StaffTimeOff[]
+  promoCodes       PromoCode[]
+  expenses         BranchExpense[]
 
   @@index([brandId])
   @@index([cityId, status])
   @@index([status, submittedAt])
+  @@index([status, cityId, ratingAvg(sort: Desc)])
+  @@index([status, latitude, longitude])
   @@map("branches")
 }
 
@@ -277,4 +448,595 @@ model BranchStatusHistory {
 
   @@index([branchId, createdAt])
   @@map("branch_status_history")
+}
+
+model ServiceCategory {
+  id          String            @id @default(uuid())
+  name        String
+  slug        String            @unique
+  description String?
+  icon        String?
+  genderScope SalonType         @default(UNISEX)
+  parentId    String?
+  parent      ServiceCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children    ServiceCategory[] @relation("CategoryHierarchy")
+  imageId     String?           @unique
+  image       MediaAsset?       @relation("CategoryImage", fields: [imageId], references: [id], onDelete: SetNull)
+  sortOrder   Int               @default(0)
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  postsAsCategory       Post[]    @relation("PostCategory")
+  postsAsSubcategory    Post[]    @relation("PostSubcategory")
+  servicesAsCategory    Service[] @relation("ServiceCategory")
+  servicesAsSubcategory Service[] @relation("ServiceSubcategory")
+
+  @@index([parentId, isActive, sortOrder])
+  @@index([genderScope, isActive, sortOrder])
+  @@map("service_categories")
+}
+
+model Post {
+  id                String           @id @default(uuid())
+  branchId          String
+  branch            Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  authorId          String
+  author            User             @relation("PostAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  caption           String
+  categoryId        String
+  category          ServiceCategory  @relation("PostCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategoryId     String?
+  subcategory       ServiceCategory? @relation("PostSubcategory", fields: [subcategoryId], references: [id], onDelete: SetNull)
+  serviceId         String?
+  service           Service?         @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  dealId            String?
+  deal              Deal?            @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  staffId           String?
+  staff             Staff?           @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  taggedStylistName String?
+  taggedStylistRole String?
+  status            PostStatus       @default(PUBLISHED)
+  hiddenReason      String?
+  moderatedById     String?
+  moderatedBy       User?            @relation("PostModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  moderatedAt       DateTime?
+  likesCount        Int              @default(0)
+  savesCount        Int              @default(0)
+  viewsCount        Int              @default(0)
+  reportsCount      Int              @default(0)
+  trendingScore     Float            @default(0)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  media   PostMedia[]
+  likes   PostLike[]
+  saves   PostSave[]
+  reports PostReport[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([status, trendingScore(sort: Desc), createdAt(sort: Desc)])
+  @@index([branchId, status, createdAt(sort: Desc)])
+  @@index([categoryId, status, createdAt(sort: Desc)])
+  @@index([subcategoryId, status, createdAt(sort: Desc)])
+  @@index([serviceId, status, createdAt(sort: Desc)])
+  @@index([dealId, status, createdAt(sort: Desc)])
+  @@index([staffId])
+  @@index([authorId, createdAt(sort: Desc)])
+  @@map("posts")
+}
+
+model PostMedia {
+  id          String      @id @default(uuid())
+  postId      String
+  post        Post        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  mediaId     String      @unique
+  media       MediaAsset  @relation("PostMediaAsset", fields: [mediaId], references: [id])
+  thumbnailId String?     @unique
+  thumbnail   MediaAsset? @relation("PostMediaThumbnail", fields: [thumbnailId], references: [id], onDelete: SetNull)
+  sortOrder   Int
+
+  @@unique([postId, sortOrder])
+  @@map("post_media")
+}
+
+model PostLike {
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([postId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("post_likes")
+}
+
+model PostSave {
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([postId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("post_saves")
+}
+
+model PostReport {
+  id           String           @id @default(uuid())
+  postId       String
+  post         Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reporterId   String
+  reporter     User             @relation("PostReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason       PostReportReason
+  details      String?
+  status       PostReportStatus @default(OPEN)
+  reviewedById String?
+  reviewedBy   User?            @relation("PostReportReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+  createdAt    DateTime         @default(now())
+
+  @@unique([postId, reporterId])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("post_reports")
+}
+
+model Service {
+  id              String           @id @default(uuid())
+  brandId         String
+  brand           Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  categoryId      String
+  category        ServiceCategory  @relation("ServiceCategory", fields: [categoryId], references: [id], onDelete: Restrict)
+  subcategoryId   String?
+  subcategory     ServiceCategory? @relation("ServiceSubcategory", fields: [subcategoryId], references: [id], onDelete: SetNull)
+  name            String
+  description     String?
+  price           Int
+  discountPercent Int              @default(0)
+  durationMin     Int              @default(30)
+  imageId         String?          @unique
+  image           MediaAsset?      @relation("ServiceImage", fields: [imageId], references: [id], onDelete: SetNull)
+  sortOrder       Int              @default(0)
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  branchOverrides  BranchService[]
+  dealItems        DealService[]
+  posts            Post[]
+  reviews          Review[]
+  staffAssignments StaffService[]
+  workLogs         StaffWorkLog[]
+  bookingItems     BookingItem[]
+
+  @@index([brandId, isActive, sortOrder])
+  @@index([categoryId, isActive])
+  @@index([subcategoryId, isActive])
+  @@map("services")
+}
+
+model BranchService {
+  branchId                String
+  branch                  Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  serviceId               String
+  service                 Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  priceOverride           Int?
+  discountPercentOverride Int?
+  durationMinOverride     Int?
+  isAvailable             Boolean  @default(true)
+  updatedAt               DateTime @updatedAt
+
+  @@id([branchId, serviceId])
+  @@index([serviceId, isAvailable])
+  @@map("branch_services")
+}
+
+model Deal {
+  id              String      @id @default(uuid())
+  brandId         String
+  brand           Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name            String
+  description     String?
+  discountedPrice Int
+  imageId         String?     @unique
+  image           MediaAsset? @relation("DealImage", fields: [imageId], references: [id], onDelete: SetNull)
+  isFeatured      Boolean     @default(false)
+  startsAt        DateTime?
+  endsAt          DateTime?
+  sortOrder       Int         @default(0)
+  isActive        Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  items    DealService[]
+  branches DealBranch[]
+  posts    Post[]
+  reviews      Review[]
+  workLogs     StaffWorkLog[]
+  bookingItems BookingItem[]
+
+  @@index([brandId, isActive, isFeatured, sortOrder])
+  @@index([isActive, endsAt])
+  @@map("deals")
+}
+
+model DealService {
+  dealId    String
+  deal      Deal    @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  serviceId String
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  sortOrder Int     @default(0)
+
+  @@id([dealId, serviceId])
+  @@index([serviceId])
+  @@map("deal_services")
+}
+
+model DealBranch {
+  dealId   String
+  deal     Deal   @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([dealId, branchId])
+  @@index([branchId])
+  @@map("deal_branches")
+}
+
+model Review {
+  id                String       @id @default(uuid())
+  branchId          String
+  branch            Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  authorId          String
+  author            User         @relation("ReviewAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  serviceId         String?
+  service           Service?     @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  dealId            String?
+  deal              Deal?        @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  rating            Int
+  comment           String
+  isVerifiedBooking Boolean      @default(false)
+  status            ReviewStatus @default(PUBLISHED)
+  ownerReply        String?      @db.VarChar(1000)
+  ownerRepliedAt    DateTime?
+  ownerRepliedById  String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@unique([branchId, authorId])
+  @@index([branchId, status, createdAt(sort: Desc)])
+  @@index([branchId, status, rating])
+  @@index([serviceId, status])
+  @@index([dealId, status])
+  @@index([authorId, createdAt(sort: Desc)])
+  @@map("reviews")
+}
+
+model Staff {
+  id                       String      @id @default(uuid())
+  brandId                  String
+  brand                    Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  branchId                 String
+  branch                   Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  fullName                 String
+  title                    String
+  phone                    String
+  avatarId                 String?     @unique
+  avatar                   MediaAsset? @relation("StaffAvatar", fields: [avatarId], references: [id], onDelete: SetNull)
+  earningType              EarningType @default(SALARY)
+  baseSalary               Int         @default(0)
+  defaultCommissionPercent Int         @default(0)
+  isOnline                 Boolean     @default(true)
+  deletedAt                DateTime?
+  createdAt                DateTime    @default(now())
+  updatedAt                DateTime    @updatedAt
+
+  services           StaffService[]
+  workLogs           StaffWorkLog[]
+  posts              Post[]
+  bookings           Booking[]
+  timeOffs           StaffTimeOff[]
+  preferredByClients SalonClient[]
+
+  @@index([brandId, deletedAt, isOnline])
+  @@index([branchId, deletedAt, isOnline])
+  @@map("staff_members")
+}
+
+model StaffService {
+  staffId           String
+  staff             Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  serviceId         String
+  service           Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  commissionPercent Int     @default(0)
+  isSpecialty       Boolean @default(false)
+
+  @@id([staffId, serviceId])
+  @@index([serviceId, isSpecialty])
+  @@map("staff_services")
+}
+
+model StaffWorkLog {
+  id                  String        @id @default(uuid())
+  brandId             String
+  brand               Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  branchId            String
+  branch              Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  staffId             String
+  staff               Staff         @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  serviceId           String?
+  service             Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  dealId              String?
+  deal                Deal?         @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  serviceName         String
+  amount              Int
+  earningTypeSnapshot EarningType
+  commissionPercent   Int           @default(0)
+  commissionAmount    Int           @default(0)
+  paymentMethod       PaymentMethod @default(CASH)
+  customerName        String?
+  customerPhone       String?
+  notes               String?
+  status              WorkLogStatus @default(COMPLETED)
+  voidReason          String?
+  voidedAt            DateTime?
+  performedAt         DateTime      @default(now())
+  createdAt           DateTime      @default(now())
+
+  @@index([staffId, status, performedAt(sort: Desc)])
+  @@index([branchId, status, performedAt(sort: Desc)])
+  @@index([brandId, performedAt(sort: Desc)])
+  @@index([brandId, status, performedAt(sort: Desc)])
+  @@map("staff_work_logs")
+}
+
+model Booking {
+  id                  String        @id @default(uuid())
+  bookingCode         String        @unique
+  brandId             String
+  brand               Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  branchId            String
+  branch              Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  staffId             String
+  staff               Staff         @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  customerId          String?
+  customer            User?         @relation("BookingCustomer", fields: [customerId], references: [id], onDelete: SetNull)
+  customerName        String
+  customerPhone       String?
+  customerEmail       String?
+  source              BookingSource @default(APP)
+  status              BookingStatus @default(PENDING)
+  startsAt            DateTime
+  endsAt              DateTime
+  totalDurationMin    Int
+  totalPrice          Int
+  currency            String        @default("PKR") @db.Char(3)
+  earningTypeSnapshot EarningType
+  commissionTotal     Int           @default(0)
+  paymentMethod       PaymentMethod @default(CASH)
+  paymentStatus       PaymentStatus @default(UNPAID)
+  notes               String?
+  cancelledBy         CancelledBy?
+  cancellationReason  String?
+  acceptedAt          DateTime?
+  completedAt         DateTime?
+  cancelledAt         DateTime?
+  noShowAt            DateTime?
+  rescheduledAt       DateTime?
+  rescheduleCount     Int           @default(0)
+  paidAt              DateTime?
+  discountAmount      Decimal       @default(0) @db.Decimal(10, 2)
+  promoCodeId         String?
+  promoCode           PromoCode?    @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  clientId            String?
+  client              SalonClient?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  reminder24hSentAt   DateTime?
+  reminder2hSentAt    DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  items BookingItem[]
+
+  @@index([staffId, status, startsAt, endsAt])
+  @@index([branchId, status, startsAt])
+  @@index([branchId, status, completedAt])
+  @@index([brandId, status, startsAt])
+  @@index([brandId, status, completedAt])
+  @@index([customerId, status, startsAt(sort: Desc)])
+  @@index([brandId, clientId])
+  @@index([promoCodeId])
+  @@index([promoCodeId, customerId])
+  @@index([status, startsAt, reminder24hSentAt])
+  @@index([status, startsAt, reminder2hSentAt])
+  @@map("bookings")
+}
+
+model BookingItem {
+  id                String   @id @default(uuid())
+  bookingId         String
+  booking           Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  serviceId         String?
+  service           Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  dealId            String?
+  deal              Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  itemName          String
+  unitPrice         Int
+  durationMin       Int
+  commissionPercent Int      @default(0)
+  commissionAmount  Int      @default(0)
+  sortOrder         Int      @default(0)
+
+  @@index([bookingId])
+  @@map("booking_items")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model DeviceToken {
+  id        String         @id @default(uuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String         @unique
+  platform  DevicePlatform
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+model BranchHoliday {
+  id               String   @id @default(uuid())
+  branchId         String
+  branch           Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  brandId          String
+  brand            Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  date             String   @db.VarChar(10)
+  isFullDay        Boolean  @default(true)
+  closedFromMinute Int?
+  closedToMinute   Int?
+  reason           String?  @db.VarChar(150)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([branchId, date])
+  @@index([brandId, date])
+  @@map("branch_holidays")
+}
+
+model StaffTimeOff {
+  id        String      @id @default(uuid())
+  staffId   String
+  staff     Staff       @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  branchId  String
+  branch    Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  brandId   String
+  brand     Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  type      TimeOffType @default(LEAVE)
+  startsAt  DateTime
+  endsAt    DateTime
+  reason    String?     @db.VarChar(200)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([staffId, startsAt, endsAt])
+  @@index([branchId, startsAt, endsAt])
+  @@map("staff_time_offs")
+}
+
+model SalonClient {
+  id               String    @id @default(uuid())
+  brandId          String
+  brand            Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  customerId       String?
+  customer         User?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  fullName         String    @db.VarChar(120)
+  phone            String?   @db.VarChar(32)
+  email            String?   @db.VarChar(160)
+  notes            String?   @db.Text
+  formulas         String?   @db.Text
+  allergies        String?   @db.VarChar(500)
+  tags             String[]  @default([])
+  preferredStaffId String?
+  preferredStaff   Staff?    @relation(fields: [preferredStaffId], references: [id], onDelete: SetNull)
+  isBlocked        Boolean   @default(false)
+  blockReason      String?   @db.VarChar(300)
+  totalVisits      Int       @default(0)
+  noShowCount      Int       @default(0)
+  totalSpent       Decimal   @default(0) @db.Decimal(12, 2)
+  lastVisitAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  bookings Booking[]
+
+  @@unique([brandId, customerId])
+  @@unique([brandId, phone])
+  @@index([brandId, lastVisitAt(sort: Desc)])
+  @@index([brandId, totalSpent(sort: Desc)])
+  @@index([brandId, isBlocked])
+  @@map("salon_clients")
+}
+
+model PromoCode {
+  id                 String            @id @default(uuid())
+  brandId            String
+  brand              Brand             @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  branchId           String?
+  branch             Branch?           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  code               String            @db.VarChar(32)
+  title              String            @db.VarChar(100)
+  description        String?           @db.VarChar(300)
+  discountType       PromoDiscountType
+  discountValue      Decimal           @db.Decimal(10, 2)
+  minOrderAmount     Decimal           @default(0) @db.Decimal(10, 2)
+  maxDiscountAmount  Decimal?          @db.Decimal(10, 2)
+  maxUses            Int?
+  maxUsesPerCustomer Int               @default(1)
+  usedCount          Int               @default(0)
+  startsAt           DateTime?
+  expiresAt          DateTime?
+  isActive           Boolean           @default(true)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  bookings Booking[]
+
+  @@unique([brandId, code])
+  @@index([brandId, isActive, expiresAt])
+  @@map("promo_codes")
+}
+
+model BranchExpense {
+  id            String          @id @default(uuid())
+  brandId       String
+  brand         Brand           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  branchId      String
+  branch        Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category      ExpenseCategory
+  title         String          @db.VarChar(150)
+  amount        Decimal         @db.Decimal(10, 2)
+  paymentMethod PaymentMethod   @default(CASH)
+  notes         String?         @db.VarChar(300)
+  incurredAt    DateTime        @default(now())
+  recordedById  String
+  voidedAt      DateTime?
+  voidReason    String?         @db.VarChar(250)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([branchId, voidedAt, incurredAt])
+  @@index([brandId, voidedAt, incurredAt])
+  @@map("branch_expenses")
+}
+
+model LegalDocument {
+  id            String            @id @default(uuid())
+  type          LegalDocumentType @unique
+  slug          String            @unique @db.VarChar(64)
+  title         String            @db.VarChar(150)
+  version       String            @db.VarChar(32)
+  content       String            @db.Text
+  effectiveDate DateTime
+  updatedById   String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@map("legal_documents")
 }

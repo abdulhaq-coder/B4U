@@ -111,6 +111,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Roles(Role.ADMIN)
+  @Throttle(limit(10))
   @Post('2fa/enable')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify first 6-digit TOTP code and enable Admin 2FA' })
@@ -133,6 +134,7 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Roles(Role.ADMIN)
+  @Throttle(limit(10))
   @Post('2fa/disable')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Disable Admin 2FA (requires password + 6-digit TOTP code)' })

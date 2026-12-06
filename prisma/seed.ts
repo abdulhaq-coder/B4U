@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import * as argon2 from 'argon2';
 import { PrismaClient, Role, UserStatus } from '@prisma/client';
+import { SERVICE_CATEGORIES_SEED } from './data/categories.seed-data';
+import { LEGAL_DOCUMENTS_SEED } from './data/legal-documents.seed-data';
 
 const prisma = new PrismaClient();
 
@@ -49,6 +51,84 @@ async function seedAdmin() {
   console.log(`✅ Seeded admin user: ${email}`);
 }
 
+async function seedCategories() {
+  let parentCount = 0;
+  let subcategoryCount = 0;
+
+  for (const cat of SERVICE_CATEGORIES_SEED) {
+    const parent = await prisma.serviceCategory.upsert({
+      where: { slug: cat.slug },
+      update: {
+        name: cat.name,
+        description: cat.description,
+        icon: cat.icon,
+        genderScope: cat.genderScope,
+        sortOrder: cat.sortOrder,
+        parentId: null,
+      },
+      create: {
+        name: cat.name,
+        slug: cat.slug,
+        description: cat.description,
+        icon: cat.icon,
+        genderScope: cat.genderScope,
+        sortOrder: cat.sortOrder,
+        parentId: null,
+        isActive: true,
+      },
+    });
+    parentCount++;
+
+    for (const sub of cat.children) {
+      await prisma.serviceCategory.upsert({
+        where: { slug: sub.slug },
+        update: {
+          name: sub.name,
+          description: sub.description ?? null,
+          icon: sub.icon ?? null,
+          genderScope: sub.genderScope ?? cat.genderScope,
+          sortOrder: sub.sortOrder,
+          parentId: parent.id,
+        },
+        create: {
+          name: sub.name,
+          slug: sub.slug,
+          description: sub.description ?? null,
+          icon: sub.icon ?? null,
+          genderScope: sub.genderScope ?? cat.genderScope,
+          sortOrder: sub.sortOrder,
+          parentId: parent.id,
+          isActive: true,
+        },
+      });
+      subcategoryCount++;
+    }
+  }
+
+  console.log(
+    `✅ Seeded ${parentCount} parent categories and ${subcategoryCount} subcategories successfully.`,
+  );
+}
+
+async function seedLegalDocuments() {
+  for (const doc of LEGAL_DOCUMENTS_SEED) {
+    await prisma.legalDocument.upsert({
+      where: { type: doc.type },
+      update: {},
+      create: {
+        type: doc.type,
+        slug: doc.slug,
+        title: doc.title,
+        version: doc.version,
+        content: doc.content,
+        effectiveDate: doc.effectiveDate,
+      },
+    });
+  }
+
+  console.log(`✅ Seeded ${LEGAL_DOCUMENTS_SEED.length} legal documents (idempotent).`);
+}
+
 async function main() {
   for (const [name, province] of cities) {
     await prisma.city.upsert({
@@ -58,6 +138,8 @@ async function main() {
     });
   }
   console.log(`✅ Seeded ${cities.length} cities successfully.`);
+  await seedCategories();
+  await seedLegalDocuments();
   await seedAdmin();
 }
 

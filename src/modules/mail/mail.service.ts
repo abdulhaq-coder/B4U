@@ -20,11 +20,16 @@ export class MailService {
       host: config.get('SMTP_HOST', { infer: true }),
       port,
       secure: port === 465,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
       auth: user && pass ? { user, pass } : undefined,
     });
   }
 
   async sendOtp(to: string, code: string, purpose: OtpPurpose): Promise<void> {
+    if (process.env.NODE_ENV === 'test') return;
+
     const reset = purpose === OtpPurpose.PASSWORD_RESET;
     const subject = reset ? 'Your password reset code' : 'Verify your email';
     const intro = reset ? 'Use this code to reset your password:' : 'Use this code to verify your email:';
