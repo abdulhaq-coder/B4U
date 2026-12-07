@@ -1,6 +1,8 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { SalonType } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsEnum,
   IsIn,
   IsInt,
   IsNumber,
@@ -12,6 +14,7 @@ import {
   Min,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
+import { transformSalonTypeFilter } from '../../../common/utils/salon-audience.util';
 
 export const EXPLORE_TABS = ['all', 'my', 'trending', 'discover'] as const;
 export type ExploreTab = (typeof EXPLORE_TABS)[number];
@@ -125,4 +128,22 @@ export class ListPostsQueryDto extends PostsPaginationDto {
   @IsString()
   @MaxLength(80)
   search?: string;
+
+  @ApiPropertyOptional({
+    description: 'Filter posts by salon audience (men, women, both, ladies, gents, unisex — case-insensitive)',
+    example: 'women',
+  })
+  @Transform(transformSalonTypeFilter)
+  @IsOptional()
+  @IsEnum(SalonType)
+  gender?: SalonType;
+
+  @ApiPropertyOptional({
+    enum: SalonType,
+    description: 'Filter posts by branch SalonType (LADIES, GENTS, UNISEX)',
+  })
+  @Transform(transformSalonTypeFilter)
+  @IsOptional()
+  @IsEnum(SalonType)
+  salonType?: SalonType;
 }

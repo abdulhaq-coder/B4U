@@ -6,7 +6,9 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
+import type { RequestWithContext } from '../middleware/request-id.middleware';
+import { captureServerException } from '../monitoring/sentry.util';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -15,7 +17,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request>();
+    const request = ctx.getRequest<RequestWithContext>();
+    const requestId = request.requestId;
+    const sanitizedPath = (request.originalUrl || request.url || '').split('?')[0];
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code = 'INTERNAL_SERVER_ERROR';
@@ -65,10 +69,19 @@ export class HttpExceptionFilter implements ExceptionFilter {
         code = 'BAD_REQUEST';
         message = 'Malformed request payload';
       } else {
-        this.logger.error(`Unhandled Exception at ${request.method} ${request.url}`, exception);
+        this.logger.error(`Unhandled Exception at ${request.method} ${sanitizedPath}`, exception);
       }
     } else {
-      this.logger.error(`Unhandled Exception at ${request.method} ${request.url}`, exception);
+      this.logger.error(`Unhandled Exception at ${request.method} ${sanitizedPath}`, exception);
+    }
+
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      captureServerException(exception, {
+        requestId,
+        method: request.method,
+        path: sanitizedPath,
+        userId: request.user?.id,
+      });
     }
 
     response.status(status).json({
@@ -76,6 +89,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       code,
       message,
       ...(errors ? { errors } : {}),
+      ...(requestId ? { requestId } : {}),
       timestamp: new Date().toISOString(),
       path: request.url,
     });

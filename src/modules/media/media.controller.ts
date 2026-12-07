@@ -34,7 +34,7 @@ export class MediaController {
   @Post('images')
   @ApiOperation({
     summary:
-      'Upload image (AVATAR, BRAND_LOGO, BRANCH_IMAGE, SERVICE_IMAGE, DEAL_IMAGE, CATEGORY_IMAGE, POST_IMAGE, VIDEO_THUMBNAIL, STAFF_AVATAR)',
+      'Upload image (AVATAR, BRAND_LOGO, BRANCH_IMAGE, SERVICE_IMAGE, DEAL_IMAGE, CATEGORY_IMAGE, POST_IMAGE, VIDEO_THUMBNAIL, STAFF_AVATAR, CHAT_IMAGE)',
   })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(

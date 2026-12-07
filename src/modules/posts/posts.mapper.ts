@@ -1,11 +1,13 @@
 import { MediaPurpose, Prisma } from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
+import { formatSalonAudience } from '../../common/utils/salon-audience.util';
 
 export const POST_INCLUDE = {
   branch: {
     select: {
       id: true,
       name: true,
+      type: true,
       status: true,
       latitude: true,
       longitude: true,
@@ -98,6 +100,7 @@ export function mapPostResponse(post: PostWithDetails, ctx: PostViewerContext = 
       id: post.branch.id,
       name: post.branch.name,
       displayName,
+      ...formatSalonAudience(post.branch.type),
       status: post.branch.status,
       distanceKm: ctx.distanceKm ?? null,
       city: post.branch.city,

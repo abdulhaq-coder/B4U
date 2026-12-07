@@ -14,6 +14,7 @@ import {
   Min,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
+import { transformSalonTypeFilter } from '../../../common/utils/salon-audience.util';
 import { parseQueryBoolean } from '../../catalog/catalog.util';
 
 export const EXPLORE_SALONS_SORT = ['nearest', 'rating', 'popular', 'featured'] as const;
@@ -95,9 +96,19 @@ export class ExploreSalonsQueryDto extends PaginationQueryDto {
     enum: SalonType,
     description: 'Filter by salon type (LADIES, GENTS, UNISEX)',
   })
+  @Transform(transformSalonTypeFilter)
   @IsOptional()
   @IsEnum(SalonType)
   type?: SalonType;
+
+  @ApiPropertyOptional({
+    description: 'Filter salons by audience (men, women, both, ladies, gents, unisex — case-insensitive)',
+    example: 'men',
+  })
+  @Transform(transformSalonTypeFilter)
+  @IsOptional()
+  @IsEnum(SalonType)
+  gender?: SalonType;
 
   @ApiPropertyOptional({
     description:

@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BookingStatus,
   BranchStatus,
   MediaPurpose,
   PostStatus,
@@ -13,7 +14,13 @@ import {
   Weekday,
 } from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
-import { formatMinutesToTime } from '../../common/utils/time.util';
+import { formatSalonAudience } from '../../common/utils/salon-audience.util';
+import {
+  formatMinutesToTime,
+  getLocalDateString,
+  getWeekdayForDateString,
+  localDateTimeToUtc,
+} from '../../common/utils/time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
@@ -23,6 +30,7 @@ import {
   computeDiscountedPrice,
   formatDealSummary,
 } from '../catalog/catalog.util';
+import { AvailableNowSalonsQueryDto } from './dto/available-now-salons-query.dto';
 import { ExploreSalonsQueryDto } from './dto/explore-salons-query.dto';
 import { ListBranchCatalogQueryDto } from './dto/list-branch-catalog-query.dto';
 import { ListBranchDealsQueryDto } from './dto/list-branch-deals-query.dto';
@@ -33,6 +41,7 @@ import { computeBoundingBox, GeoBoundingBox, haversineDistanceKm } from './geo.u
 const MARKET_INSIGHTS_TTL_SECONDS = 60;
 const GEO_CANDIDATE_CAP = 2000;
 const INSIGHTS_BRANCH_CAP = 1000;
+const AVAILABLE_NOW_CANDIDATE_CAP = 100;
 
 const WEEKDAY_ORDER: Record<Weekday, number> = {
   MONDAY: 0,
@@ -201,10 +210,12 @@ export class SalonsService {
       });
     }
 
+    const salonType = query.type ?? query.gender;
+
     const where: Prisma.BranchWhereInput = {
       status: BranchStatus.APPROVED,
       ...(query.cityId ? { cityId: query.cityId } : {}),
-      ...(query.type ? { type: query.type } : {}),
+      ...(salonType ? { type: salonType } : {}),
       ...(query.featuredOnly ? { isFeatured: true } : {}),
       ...(bbox
         ? {
@@ -466,7 +477,7 @@ export class SalonsService {
         brandId: branch.brandId,
         name: branch.name,
         displayName,
-        type: branch.type,
+        ...formatSalonAudience(branch.type),
         addressLine: branch.addressLine,
         city: branch.city.name,
         cityId: branch.city.id,
@@ -499,6 +510,413 @@ export class SalonsService {
       totalPages: Math.ceil(total / query.limit),
       marketInsights,
       data,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // GET /api/v1/salons/available-now (INSTANT Book Now — Zero N+1)
+  // ---------------------------------------------------------------------------
+
+  async listAvailableNowSalons(query: AvailableNowSalonsQueryDto, viewer?: AuthUser) {
+    const hasLat = query.lat !== undefined;
+    const hasLng = query.lng !== undefined;
+    if (hasLat !== hasLng) {
+      throw new BadRequestException({
+        code: 'INVALID_COORDINATES',
+        message: 'Both lat and lng must be provided together',
+      });
+    }
+
+    const hasGeo = hasLat && hasLng;
+    const radiusKm = query.radiusKm ?? 25;
+    const withinMinutes = query.withinMinutes ?? 120;
+    const durationMin = query.durationMin ?? 30;
+    const salonType = query.type ?? query.gender;
+    const now = new Date();
+    const windowEnd = new Date(now.getTime() + withinMinutes * 60_000);
+    const maxEndUtc = new Date(windowEnd.getTime() + durationMin * 60_000);
+    const bbox = hasGeo ? computeBoundingBox(query.lat!, query.lng!, radiusKm) : undefined;
+
+    const where: Prisma.BranchWhereInput = {
+      status: BranchStatus.APPROVED,
+      ...(query.cityId ? { cityId: query.cityId } : {}),
+      ...(salonType ? { type: salonType } : {}),
+      ...(bbox
+        ? {
+            latitude: { gte: bbox.minLat, lte: bbox.maxLat },
+            longitude: { gte: bbox.minLng, lte: bbox.maxLng },
+          }
+        : {}),
+      ...(query.categoryId
+        ? {
+            brand: {
+              services: {
+                some: {
+                  isActive: true,
+                  OR: [{ categoryId: query.categoryId }, { subcategoryId: query.categoryId }],
+                },
+              },
+            },
+          }
+        : {}),
+    };
+
+    const rawCandidates = await this.prisma.branch.findMany({
+      where,
+      orderBy: [{ isFeatured: 'desc' }, { ratingAvg: 'desc' }, { reviewsCount: 'desc' }],
+      take: AVAILABLE_NOW_CANDIDATE_CAP,
+      include: {
+        city: { select: { id: true, name: true, province: true } },
+        brand: {
+          select: {
+            id: true,
+            name: true,
+            currency: true,
+            logo: { select: { key: true } },
+          },
+        },
+        images: {
+          orderBy: { sortOrder: 'asc' },
+          take: 1,
+          include: { media: { select: { key: true } } },
+        },
+        hours: {
+          select: { day: true, opensAtMin: true, closesAtMin: true },
+        },
+        ...(query.categoryId
+          ? {
+              serviceOverrides: {
+                where: { isAvailable: false },
+                select: { serviceId: true },
+              },
+            }
+          : {}),
+      },
+    });
+
+    const distanceByBranchId = new Map<string, number>();
+    let candidates = rawCandidates;
+
+    if (hasGeo) {
+      candidates = rawCandidates.filter((b) => {
+        if (b.latitude === null || b.longitude === null) return false;
+        const dist = haversineDistanceKm(query.lat!, query.lng!, b.latitude, b.longitude);
+        if (dist <= radiusKm) {
+          distanceByBranchId.set(b.id, dist);
+          return true;
+        }
+        return false;
+      });
+    }
+
+    if (query.categoryId && candidates.length > 0) {
+      const brandIds = [...new Set(candidates.map((c) => c.brandId))];
+      const catServices = await this.prisma.service.findMany({
+        where: {
+          brandId: { in: brandIds },
+          isActive: true,
+          OR: [{ categoryId: query.categoryId }, { subcategoryId: query.categoryId }],
+        },
+        select: { id: true, brandId: true },
+      });
+      const catServiceIdsByBrand = new Map<string, string[]>();
+      for (const s of catServices) {
+        const list = catServiceIdsByBrand.get(s.brandId) ?? [];
+        list.push(s.id);
+        catServiceIdsByBrand.set(s.brandId, list);
+      }
+      candidates = candidates.filter((c) => {
+        const brandServiceIds = catServiceIdsByBrand.get(c.brandId) ?? [];
+        if (brandServiceIds.length === 0) return false;
+        const disabled = new Set(
+          ('serviceOverrides' in c && Array.isArray(c.serviceOverrides)
+            ? c.serviceOverrides
+            : []
+          ).map((o: { serviceId: string }) => o.serviceId),
+        );
+        return brandServiceIds.some((sid) => !disabled.has(sid));
+      });
+    }
+
+    if (candidates.length === 0) {
+      return {
+        items: [],
+        meta: {
+          total: 0,
+          page: query.page,
+          limit: query.limit,
+          totalPages: 0,
+        },
+      };
+    }
+
+    const branchIds = candidates.map((b) => b.id);
+    const localDatesSet = new Set<string>();
+    const branchDatesMap = new Map<string, string[]>();
+
+    for (const branch of candidates) {
+      const startDateStr = getLocalDateString(now, branch.timezone);
+      const endDateStr = getLocalDateString(windowEnd, branch.timezone);
+      const dates = startDateStr === endDateStr ? [startDateStr] : [startDateStr, endDateStr];
+      branchDatesMap.set(branch.id, dates);
+      for (const d of dates) localDatesSet.add(d);
+    }
+
+    const maxBufferMs =
+      Math.max(0, ...candidates.map((b) => b.bookingBufferMin ?? 0)) * 60_000;
+    const bookingLookbackMs = Math.max(60 * 60_000, maxBufferMs);
+
+    const [holidays, staffRows, timeOffRows, bookingRows, savedRows] = await Promise.all([
+      this.prisma.branchHoliday.findMany({
+        where: {
+          branchId: { in: branchIds },
+          date: { in: [...localDatesSet] },
+        },
+        select: {
+          branchId: true,
+          date: true,
+          isFullDay: true,
+          closedFromMinute: true,
+          closedToMinute: true,
+        },
+      }),
+      this.prisma.staff.findMany({
+        where: {
+          branchId: { in: branchIds },
+          isOnline: true,
+          deletedAt: null,
+        },
+        select: { id: true, branchId: true },
+      }),
+      this.prisma.staffTimeOff.findMany({
+        where: {
+          branchId: { in: branchIds },
+          startsAt: { lt: maxEndUtc },
+          endsAt: { gt: now },
+        },
+        select: { staffId: true, startsAt: true, endsAt: true },
+      }),
+      this.prisma.booking.findMany({
+        where: {
+          branchId: { in: branchIds },
+          status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+          startsAt: { lt: new Date(maxEndUtc.getTime() + maxBufferMs) },
+          endsAt: { gt: new Date(now.getTime() - bookingLookbackMs) },
+        },
+        select: { staffId: true, branchId: true, startsAt: true, endsAt: true },
+      }),
+      viewer
+        ? this.prisma.savedSalon.findMany({
+            where: {
+              userId: viewer.id,
+              branchId: { in: branchIds },
+            },
+            select: { branchId: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const holidaysByBranchDate = new Map<string, typeof holidays>();
+    for (const h of holidays) {
+      const key = `${h.branchId}:${h.date}`;
+      const list = holidaysByBranchDate.get(key) ?? [];
+      list.push(h);
+      holidaysByBranchDate.set(key, list);
+    }
+
+    const staffByBranch = new Map<string, string[]>();
+    for (const s of staffRows) {
+      const list = staffByBranch.get(s.branchId) ?? [];
+      list.push(s.id);
+      staffByBranch.set(s.branchId, list);
+    }
+
+    const timeOffsByStaff = new Map<string, Array<{ startsAt: Date; endsAt: Date }>>();
+    for (const t of timeOffRows) {
+      const list = timeOffsByStaff.get(t.staffId) ?? [];
+      list.push({ startsAt: t.startsAt, endsAt: t.endsAt });
+      timeOffsByStaff.set(t.staffId, list);
+    }
+
+    const bookingsByStaff = new Map<string, Array<{ startsAt: Date; endsAt: Date }>>();
+    for (const b of bookingRows) {
+      const list = bookingsByStaff.get(b.staffId) ?? [];
+      list.push({ startsAt: b.startsAt, endsAt: b.endsAt });
+      bookingsByStaff.set(b.staffId, list);
+    }
+
+    const savedBranchIds = new Set(savedRows.map((row) => row.branchId));
+
+    const matched: Array<{
+      branch: (typeof candidates)[number];
+      distanceKm: number | null;
+      nextSlotStartMs: number;
+      nextAvailableSlot: {
+        date: string;
+        startTime: string;
+        endTime: string;
+        startsAt: string;
+        endsAt: string;
+        availableStaffCount: number;
+      };
+    }> = [];
+
+    for (const branch of candidates) {
+      const branchStaffIds = staffByBranch.get(branch.id);
+      if (!branchStaffIds || branchStaffIds.length === 0) continue;
+
+      const hoursByDay = new Map(branch.hours.map((h) => [h.day, h]));
+      if (hoursByDay.size === 0) continue;
+
+      const bufferMs = (branch.bookingBufferMin ?? 0) * 60_000;
+      const busyByStaff = new Map<string, Array<{ startsAt: Date; endsAt: Date }>>();
+      for (const sid of branchStaffIds) {
+        const intervals: Array<{ startsAt: Date; endsAt: Date }> = [];
+        const staffBookings = bookingsByStaff.get(sid);
+        if (staffBookings) {
+          for (const bk of staffBookings) {
+            intervals.push({
+              startsAt: bufferMs > 0 ? new Date(bk.startsAt.getTime() - bufferMs) : bk.startsAt,
+              endsAt: bufferMs > 0 ? new Date(bk.endsAt.getTime() + bufferMs) : bk.endsAt,
+            });
+          }
+        }
+        const staffOffs = timeOffsByStaff.get(sid);
+        if (staffOffs) {
+          for (const off of staffOffs) {
+            intervals.push(off);
+          }
+        }
+        if (intervals.length > 0) {
+          busyByStaff.set(sid, intervals);
+        }
+      }
+
+      const candidateDates = branchDatesMap.get(branch.id) ?? [];
+      let foundSlot: {
+        date: string;
+        startTime: string;
+        endTime: string;
+        startsAt: string;
+        endsAt: string;
+        availableStaffCount: number;
+      } | null = null;
+      let foundStartMs = 0;
+
+      for (const dateStr of candidateDates) {
+        const weekday = getWeekdayForDateString(dateStr);
+        const hours = hoursByDay.get(weekday);
+        if (!hours) continue;
+
+        const dayHolidays = holidaysByBranchDate.get(`${branch.id}:${dateStr}`) ?? [];
+        if (dayHolidays.some((h) => h.isFullDay)) continue;
+
+        const partialHolidays = dayHolidays.filter(
+          (h): h is typeof h & { closedFromMinute: number; closedToMinute: number } =>
+            !h.isFullDay && h.closedFromMinute !== null && h.closedToMinute !== null,
+        );
+
+        const firstAlignedMin = Math.ceil(hours.opensAtMin / 30) * 30;
+        for (
+          let slotStartMin = firstAlignedMin;
+          slotStartMin + durationMin <= hours.closesAtMin;
+          slotStartMin += 30
+        ) {
+          const slotEndMin = slotStartMin + durationMin;
+          const blockedByHoliday = partialHolidays.some(
+            (h) => h.closedFromMinute < slotEndMin && h.closedToMinute > slotStartMin,
+          );
+          if (blockedByHoliday) continue;
+
+          const slotStartUtc = localDateTimeToUtc(dateStr, slotStartMin, branch.timezone);
+          if (slotStartUtc <= now) continue;
+          if (slotStartUtc > windowEnd) break;
+
+          const slotEndUtc = new Date(slotStartUtc.getTime() + durationMin * 60_000);
+
+          let availableStaffCount = 0;
+          for (const sid of branchStaffIds) {
+            const intervals = busyByStaff.get(sid);
+            const hasOverlap =
+              intervals?.some((b) => b.startsAt < slotEndUtc && b.endsAt > slotStartUtc) ?? false;
+            if (!hasOverlap) {
+              availableStaffCount += 1;
+            }
+          }
+
+          if (availableStaffCount > 0) {
+            foundStartMs = slotStartUtc.getTime();
+            foundSlot = {
+              date: dateStr,
+              startTime: formatMinutesToTime(slotStartMin),
+              endTime: formatMinutesToTime(slotEndMin),
+              startsAt: slotStartUtc.toISOString(),
+              endsAt: slotEndUtc.toISOString(),
+              availableStaffCount,
+            };
+            break;
+          }
+        }
+
+        if (foundSlot) break;
+      }
+
+      if (foundSlot) {
+        matched.push({
+          branch,
+          distanceKm: distanceByBranchId.get(branch.id) ?? null,
+          nextSlotStartMs: foundStartMs,
+          nextAvailableSlot: foundSlot,
+        });
+      }
+    }
+
+    matched.sort((a, b) => {
+      if (hasGeo) {
+        const distDiff = (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
+        if (distDiff !== 0) return distDiff;
+      }
+      if (a.nextSlotStartMs !== b.nextSlotStartMs) {
+        return a.nextSlotStartMs - b.nextSlotStartMs;
+      }
+      if (b.branch.ratingAvg !== a.branch.ratingAvg) {
+        return b.branch.ratingAvg - a.branch.ratingAvg;
+      }
+      return b.branch.reviewsCount - a.branch.reviewsCount;
+    });
+
+    const total = matched.length;
+    const pageSlice = matched.slice(query.skip, query.skip + query.limit);
+
+    const items = pageSlice.map(({ branch, distanceKm, nextAvailableSlot }) => {
+      const displayName = branch.name ? `${branch.brand.name} – ${branch.name}` : branch.brand.name;
+      return {
+        id: branch.id,
+        brandName: branch.brand.name,
+        branchName: branch.name,
+        displayName,
+        address: branch.addressLine,
+        city: branch.city.name,
+        coverImage: branch.images[0] ? mediaUrl(branch.images[0].media.key) : null,
+        logo: branch.brand.logo ? mediaUrl(branch.brand.logo.key) : null,
+        ratingAvg: branch.ratingAvg,
+        reviewsCount: branch.reviewsCount,
+        isFeatured: branch.isFeatured,
+        ...formatSalonAudience(branch.type),
+        distanceKm,
+        isSaved: viewer ? savedBranchIds.has(branch.id) : false,
+        nextAvailableSlot,
+      };
+    });
+
+    return {
+      items,
+      meta: {
+        total,
+        page: query.page,
+        limit: query.limit,
+        totalPages: Math.ceil(total / query.limit),
+      },
     };
   }
 
@@ -615,7 +1033,7 @@ export class SalonsService {
         brandName: b.brand.name,
         branchName: b.name,
         displayName,
-        type: b.type,
+        ...formatSalonAudience(b.type),
         address: b.addressLine,
         city: b.city.name,
         cityId: b.city.id,
@@ -919,7 +1337,7 @@ export class SalonsService {
         name: branch.name,
         displayName,
         bio: branch.brand.bio,
-        type: branch.type,
+        ...formatSalonAudience(branch.type),
         phone: branch.phone,
         addressLine: branch.addressLine,
         city: branch.city.name,
