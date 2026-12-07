@@ -117,13 +117,19 @@ export class PostsService {
   }
 
   async listOwnerPosts(ownerId: string, query: ListPostsQueryDto) {
+    const salonType = query.salonType ?? query.gender;
+    const branchFilter: Prisma.BranchWhereInput = {
+      ...(query.cityId ? { cityId: query.cityId } : {}),
+      ...(salonType ? { type: salonType } : {}),
+    };
+
     const where: Prisma.PostWhereInput = {
       authorId: ownerId,
       status: { not: PostStatus.REMOVED },
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(query.subcategoryId ? { subcategoryId: query.subcategoryId } : {}),
       ...(query.branchId ? { branchId: query.branchId } : {}),
-      ...(query.cityId ? { branch: { cityId: query.cityId } } : {}),
+      ...(Object.keys(branchFilter).length > 0 ? { branch: branchFilter } : {}),
       ...(query.serviceId ? { serviceId: query.serviceId } : {}),
       ...(query.dealId ? { dealId: query.dealId } : {}),
       ...(query.search ? { OR: this.buildSearchOr(query.search) } : {}),
@@ -339,6 +345,7 @@ export class PostsService {
 
     const tab = query.tab ?? 'all';
     const hasGeo = hasLat && hasLng;
+    const salonType = query.salonType ?? query.gender;
 
     if (tab === 'my') {
       if (!viewer) {
@@ -354,13 +361,18 @@ export class PostsService {
         });
       }
 
+      const branchFilter: Prisma.BranchWhereInput = {
+        ...(query.cityId ? { cityId: query.cityId } : {}),
+        ...(salonType ? { type: salonType } : {}),
+      };
+
       const where: Prisma.PostWhereInput = {
         authorId: viewer.id,
         status: { not: PostStatus.REMOVED },
         ...(query.categoryId ? { categoryId: query.categoryId } : {}),
         ...(query.subcategoryId ? { subcategoryId: query.subcategoryId } : {}),
         ...(query.branchId ? { branchId: query.branchId } : {}),
-        ...(query.cityId ? { branch: { cityId: query.cityId } } : {}),
+        ...(Object.keys(branchFilter).length > 0 ? { branch: branchFilter } : {}),
         ...(query.serviceId ? { serviceId: query.serviceId } : {}),
         ...(query.dealId ? { dealId: query.dealId } : {}),
         ...(query.search ? { OR: this.buildSearchOr(query.search) } : {}),
@@ -381,6 +393,7 @@ export class PostsService {
       branch: {
         status: BranchStatus.APPROVED,
         ...(query.cityId ? { cityId: query.cityId } : {}),
+        ...(salonType ? { type: salonType } : {}),
       },
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(query.subcategoryId ? { subcategoryId: query.subcategoryId } : {}),

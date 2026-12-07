@@ -39,6 +39,7 @@ import { ClientsService } from '../clients/clients.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PromosService } from '../promos/promos.service';
 import { formatBranchDisplayName } from '../staff/staff.mapper';
+import { WaitlistService } from '../waitlist/waitlist.service';
 import { BOOKING_DETAIL_INCLUDE, mapBooking } from './bookings.mapper';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
 import { CompleteBookingDto } from './dto/complete-booking.dto';
@@ -84,6 +85,7 @@ export class BookingsService {
     private readonly notifications: NotificationsService,
     private readonly clientsService: ClientsService,
     private readonly promosService: PromosService,
+    private readonly waitlistService: WaitlistService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -98,6 +100,7 @@ export class BookingsService {
         brandId: true,
         status: true,
         timezone: true,
+        bookingBufferMin: true,
       },
     });
 
@@ -203,6 +206,7 @@ export class BookingsService {
 
     const staffIds = eligibleStaff.map((s) => s.id);
     const busyByStaff = new Map<string, Array<{ startsAt: Date; endsAt: Date }>>();
+    const bufferMs = (branch.bookingBufferMin ?? 0) * 60_000;
 
     if (staffIds.length > 0) {
       const [existingBookings, staffTimeOffs] = await Promise.all([
@@ -210,8 +214,8 @@ export class BookingsService {
           where: {
             staffId: { in: staffIds },
             status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
-            startsAt: { lt: monthEndUtc },
-            endsAt: { gt: monthStartUtc },
+            startsAt: { lt: new Date(monthEndUtc.getTime() + bufferMs) },
+            endsAt: { gt: new Date(monthStartUtc.getTime() - bufferMs) },
           },
           select: { staffId: true, startsAt: true, endsAt: true },
         }),
@@ -227,7 +231,10 @@ export class BookingsService {
 
       for (const booking of existingBookings) {
         const list = busyByStaff.get(booking.staffId) ?? [];
-        list.push({ startsAt: booking.startsAt, endsAt: booking.endsAt });
+        list.push({
+          startsAt: bufferMs > 0 ? new Date(booking.startsAt.getTime() - bufferMs) : booking.startsAt,
+          endsAt: bufferMs > 0 ? new Date(booking.endsAt.getTime() + bufferMs) : booking.endsAt,
+        });
         busyByStaff.set(booking.staffId, list);
       }
       for (const timeOff of staffTimeOffs) {
@@ -363,6 +370,7 @@ export class BookingsService {
         brandId: true,
         status: true,
         timezone: true,
+        bookingBufferMin: true,
       },
     });
 
@@ -524,13 +532,14 @@ export class BookingsService {
     }
 
     const staffIds = eligibleStaff.map((s) => s.id);
+    const bufferMs = (branch.bookingBufferMin ?? 0) * 60_000;
     const [existingBookings, staffTimeOffs] = await Promise.all([
       this.prisma.booking.findMany({
         where: {
           staffId: { in: staffIds },
           status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
-          startsAt: { lt: dayEndUtc },
-          endsAt: { gt: dayStartUtc },
+          startsAt: { lt: new Date(dayEndUtc.getTime() + bufferMs) },
+          endsAt: { gt: new Date(dayStartUtc.getTime() - bufferMs) },
         },
         select: {
           staffId: true,
@@ -555,7 +564,10 @@ export class BookingsService {
     const busyByStaff = new Map<string, Array<{ startsAt: Date; endsAt: Date }>>();
     for (const booking of existingBookings) {
       const list = busyByStaff.get(booking.staffId) ?? [];
-      list.push({ startsAt: booking.startsAt, endsAt: booking.endsAt });
+      list.push({
+        startsAt: bufferMs > 0 ? new Date(booking.startsAt.getTime() - bufferMs) : booking.startsAt,
+        endsAt: bufferMs > 0 ? new Date(booking.endsAt.getTime() + bufferMs) : booking.endsAt,
+      });
       busyByStaff.set(booking.staffId, list);
     }
     for (const timeOff of staffTimeOffs) {
@@ -688,6 +700,8 @@ export class BookingsService {
           timezone: true,
           currency: true,
           autoConfirmBookings: true,
+          maxAdvanceBookingDays: true,
+          bookingBufferMin: true,
           brand: { select: { id: true, name: true, ownerId: true } },
         },
       }),
@@ -730,6 +744,12 @@ export class BookingsService {
         message: 'Selected booking time slot is in the past',
       });
     }
+    if (startsAt.getTime() - now.getTime() > branch.maxAdvanceBookingDays * 86_400_000) {
+      throw new BadRequestException({
+        code: 'MAX_ADVANCE_BOOKING_EXCEEDED',
+        message: `Bookings cannot be scheduled more than ${branch.maxAdvanceBookingDays} days in advance`,
+      });
+    }
 
     const resolved = await this.resolveBookingItems({
       brandId: branch.brandId,
@@ -762,6 +782,7 @@ export class BookingsService {
       branchId: branch.id,
       timezone: branch.timezone,
       currency: branch.currency,
+      bookingBufferMin: branch.bookingBufferMin,
       requestedStaffId: dto.staffId,
       requireOnlineForSpecificStaff: true,
       customerId: customer.id,
@@ -840,6 +861,7 @@ export class BookingsService {
         status: true,
         timezone: true,
         currency: true,
+        bookingBufferMin: true,
         brand: { select: { id: true, name: true, ownerId: true } },
         city: { select: { countryCode: true } },
       },
@@ -938,6 +960,7 @@ export class BookingsService {
       branchId: branch.id,
       timezone: branch.timezone,
       currency: branch.currency,
+      bookingBufferMin: branch.bookingBufferMin,
       requestedStaffId: dto.staffId,
       requireOnlineForSpecificStaff: false,
       customerId: null,
@@ -1095,16 +1118,16 @@ export class BookingsService {
       });
     });
 
+    const rejectedSalonName = formatBranchDisplayName(
+      updated.branch.brand.name,
+      updated.branch.name,
+    );
     if (updated.customerId) {
-      const salonName = formatBranchDisplayName(
-        updated.branch.brand.name,
-        updated.branch.name,
-      );
       await this.notifications.notify({
         userId: updated.customerId,
         type: NotificationType.BOOKING_REJECTED,
         title: 'Booking Request Declined',
-        body: `Your booking request at ${salonName} was declined. Reason: ${dto.reason}`,
+        body: `Your booking request at ${rejectedSalonName} was declined. Reason: ${dto.reason}`,
         data: {
           bookingId: updated.id,
           bookingCode: updated.bookingCode,
@@ -1113,6 +1136,16 @@ export class BookingsService {
         },
       });
     }
+
+    const rejectedLocal = getLocalPartsInTimezone(updated.startsAt, updated.branch.timezone);
+    await this.waitlistService.notifyMatchingWaitlist({
+      branchId: updated.branchId,
+      branchName: rejectedSalonName,
+      freedDate: rejectedLocal.dateStr,
+      freedStaffId: updated.staffId,
+      freedStartTime: rejectedLocal.timeHHmm,
+      excludeCustomerId: updated.customerId,
+    });
 
     return mapBooking(updated, true);
   }
@@ -1265,17 +1298,17 @@ export class BookingsService {
       });
     });
 
+    const ownerCancelSalonName = formatBranchDisplayName(
+      updated.branch.brand.name,
+      updated.branch.name,
+    );
     if (updated.customerId) {
-      const salonName = formatBranchDisplayName(
-        updated.branch.brand.name,
-        updated.branch.name,
-      );
       const reasonSuffix = dto.reason ? ` Reason: ${dto.reason}` : '';
       await this.notifications.notify({
         userId: updated.customerId,
         type: NotificationType.BOOKING_CANCELLED,
         title: 'Appointment Cancelled',
-        body: `Your confirmed appointment at ${salonName} was cancelled by the salon.${reasonSuffix}`,
+        body: `Your confirmed appointment at ${ownerCancelSalonName} was cancelled by the salon.${reasonSuffix}`,
         data: {
           bookingId: updated.id,
           bookingCode: updated.bookingCode,
@@ -1285,35 +1318,30 @@ export class BookingsService {
       });
     }
 
+    const ownerCancelLocal = getLocalPartsInTimezone(updated.startsAt, updated.branch.timezone);
+    await this.waitlistService.notifyMatchingWaitlist({
+      branchId: updated.branchId,
+      branchName: ownerCancelSalonName,
+      freedDate: ownerCancelLocal.dateStr,
+      freedStaffId: updated.staffId,
+      freedStartTime: ownerCancelLocal.timeHHmm,
+      excludeCustomerId: updated.customerId,
+    });
+
     return mapBooking(updated, true);
   }
 
   async customerCancelBooking(customerId: string, bookingId: string, dto: CancelBookingDto) {
     const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.booking.updateMany({
-        where: {
-          id: bookingId,
-          customerId,
-          status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
-        },
-        data: {
-          status: BookingStatus.CANCELLED,
-          cancelledBy: CancelledBy.CUSTOMER,
-          cancellationReason: dto.reason ?? null,
-          cancelledAt: new Date(),
-        },
-      });
-
-      if (result.count === 1) {
-        return tx.booking.findUniqueOrThrow({
-          where: { id: bookingId },
-          include: BOOKING_DETAIL_INCLUDE,
-        });
-      }
-
       const existing = await tx.booking.findFirst({
         where: { id: bookingId },
-        select: { id: true, customerId: true, status: true },
+        select: {
+          id: true,
+          customerId: true,
+          status: true,
+          startsAt: true,
+          branch: { select: { cancellationCutoffHours: true } },
+        },
       });
 
       if (!existing) {
@@ -1328,10 +1356,49 @@ export class BookingsService {
           message: 'You do not own this booking',
         });
       }
+      if (
+        existing.status !== BookingStatus.PENDING &&
+        existing.status !== BookingStatus.CONFIRMED
+      ) {
+        throw new ConflictException({
+          code: 'INVALID_BOOKING_TRANSITION',
+          message: `Cannot cancel a booking with status ${existing.status}`,
+        });
+      }
 
-      throw new ConflictException({
-        code: 'INVALID_BOOKING_TRANSITION',
-        message: `Cannot cancel a booking with status ${existing.status}`,
+      const now = new Date();
+      const cutoffHours = existing.branch.cancellationCutoffHours ?? 0;
+      if (cutoffHours > 0 && existing.startsAt.getTime() - now.getTime() < cutoffHours * 3_600_000) {
+        throw new ConflictException({
+          code: 'CANCELLATION_CUTOFF_PASSED',
+          message: `Bookings cannot be cancelled within ${cutoffHours} hour(s) of the start time. Please contact the salon.`,
+        });
+      }
+
+      const result = await tx.booking.updateMany({
+        where: {
+          id: bookingId,
+          customerId,
+          status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
+        },
+        data: {
+          status: BookingStatus.CANCELLED,
+          cancelledBy: CancelledBy.CUSTOMER,
+          cancellationReason: dto.reason ?? null,
+          cancelledAt: now,
+        },
+      });
+
+      if (result.count !== 1) {
+        throw new ConflictException({
+          code: 'INVALID_BOOKING_TRANSITION',
+          message: 'Booking could not be cancelled because its status changed',
+        });
+      }
+
+      return tx.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        include: BOOKING_DETAIL_INCLUDE,
       });
     });
 
@@ -1348,6 +1415,16 @@ export class BookingsService {
         branchId: updated.branchId,
         reason: dto.reason ?? null,
       },
+    });
+
+    const salonName = formatBranchDisplayName(updated.branch.brand.name, updated.branch.name);
+    await this.waitlistService.notifyMatchingWaitlist({
+      branchId: updated.branchId,
+      branchName: salonName,
+      freedDate: local.dateStr,
+      freedStaffId: updated.staffId,
+      freedStartTime: local.timeHHmm,
+      excludeCustomerId: customerId,
     });
 
     return mapBooking(updated, false);
@@ -1373,10 +1450,7 @@ export class BookingsService {
       });
     }
 
-    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
-    const MAX_CUSTOMER_RESCHEDULES = 3;
-
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const { updated, previousStartsAt, previousStaffId } = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.booking.findUnique({
         where: { id: bookingId },
         select: {
@@ -1390,7 +1464,15 @@ export class BookingsService {
           totalDurationMin: true,
           totalPrice: true,
           rescheduleCount: true,
-          branch: { select: { timezone: true } },
+          branch: {
+            select: {
+              timezone: true,
+              rescheduleCutoffHours: true,
+              maxCustomerReschedules: true,
+              maxAdvanceBookingDays: true,
+              bookingBufferMin: true,
+            },
+          },
           items: {
             select: {
               id: true,
@@ -1419,19 +1501,23 @@ export class BookingsService {
       }
 
       const now = new Date();
-      if (existing.startsAt.getTime() - now.getTime() < TWO_HOURS_MS) {
+      const rescheduleCutoffHours = existing.branch.rescheduleCutoffHours ?? 2;
+      const maxCustomerReschedules = existing.branch.maxCustomerReschedules ?? 3;
+
+      if (
+        rescheduleCutoffHours > 0 &&
+        existing.startsAt.getTime() - now.getTime() < rescheduleCutoffHours * 3_600_000
+      ) {
         throw new ConflictException({
           code: 'RESCHEDULE_CUTOFF_PASSED',
-          message:
-            'Bookings cannot be rescheduled within 2 hours of the start time. Please contact the salon.',
+          message: `Bookings cannot be rescheduled within ${rescheduleCutoffHours} hour(s) of the start time. Please contact the salon.`,
         });
       }
 
-      if (existing.rescheduleCount >= MAX_CUSTOMER_RESCHEDULES) {
+      if (existing.rescheduleCount >= maxCustomerReschedules) {
         throw new ConflictException({
           code: 'RESCHEDULE_LIMIT_REACHED',
-          message:
-            'Bookings can be self-rescheduled at most 3 times. Please contact the salon.',
+          message: `Bookings can be self-rescheduled at most ${maxCustomerReschedules} time(s). Please contact the salon.`,
         });
       }
 
@@ -1491,6 +1577,15 @@ export class BookingsService {
           message: 'New booking time slot must be in the future',
         });
       }
+      if (
+        newStartsAt.getTime() - now.getTime() >
+        existing.branch.maxAdvanceBookingDays * 86_400_000
+      ) {
+        throw new BadRequestException({
+          code: 'MAX_ADVANCE_BOOKING_EXCEEDED',
+          message: `Bookings cannot be scheduled more than ${existing.branch.maxAdvanceBookingDays} days in advance`,
+        });
+      }
 
       const endMin = startMin + existing.totalDurationMin;
       const weekday = getWeekdayForDateString(dto.date);
@@ -1536,6 +1631,7 @@ export class BookingsService {
       }
 
       const newEndsAt = new Date(newStartsAt.getTime() + existing.totalDurationMin * 60_000);
+      const bufferMs = (existing.branch.bookingBufferMin ?? 0) * 60_000;
 
       const [overlappingTimeOff, overlappingBooking] = await Promise.all([
         tx.staffTimeOff.findFirst({
@@ -1551,8 +1647,8 @@ export class BookingsService {
             id: { not: existing.id },
             staffId: targetStaffId,
             status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
-            startsAt: { lt: newEndsAt },
-            endsAt: { gt: newStartsAt },
+            startsAt: { lt: new Date(newEndsAt.getTime() + bufferMs) },
+            endsAt: { gt: new Date(newStartsAt.getTime() - bufferMs) },
           },
           select: { id: true },
         }),
@@ -1585,7 +1681,7 @@ export class BookingsService {
           id: existing.id,
           customerId,
           status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
-          rescheduleCount: { lt: MAX_CUSTOMER_RESCHEDULES },
+          rescheduleCount: { lt: maxCustomerReschedules },
         },
         data: {
           startsAt: newStartsAt,
@@ -1623,10 +1719,15 @@ export class BookingsService {
         }
       }
 
-      return tx.booking.findUniqueOrThrow({
+      const refreshed = await tx.booking.findUniqueOrThrow({
         where: { id: existing.id },
         include: BOOKING_DETAIL_INCLUDE,
       });
+      return {
+        updated: refreshed,
+        previousStartsAt: existing.startsAt,
+        previousStaffId: existing.staffId,
+      };
     });
 
     const local = getLocalPartsInTimezone(updated.startsAt, updated.branch.timezone);
@@ -1644,6 +1745,17 @@ export class BookingsService {
         startsAt: updated.startsAt.toISOString(),
         reason: dto.reason ?? null,
       },
+    });
+
+    const freedLocal = getLocalPartsInTimezone(previousStartsAt, updated.branch.timezone);
+    const salonName = formatBranchDisplayName(updated.branch.brand.name, updated.branch.name);
+    await this.waitlistService.notifyMatchingWaitlist({
+      branchId: updated.branchId,
+      branchName: salonName,
+      freedDate: freedLocal.dateStr,
+      freedStaffId: previousStaffId,
+      freedStartTime: freedLocal.timeHHmm,
+      excludeCustomerId: customerId,
     });
 
     return mapBooking(updated, false);
@@ -1904,7 +2016,7 @@ export class BookingsService {
       });
     }
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const { updated, previousStartsAt, previousStaffId } = await this.prisma.$transaction(async (tx) => {
       const brand = await tx.brand.findUnique({
         where: { ownerId },
         select: { id: true },
@@ -1918,9 +2030,10 @@ export class BookingsService {
           branchId: true,
           staffId: true,
           status: true,
+          startsAt: true,
           totalDurationMin: true,
           totalPrice: true,
-          branch: { select: { timezone: true } },
+          branch: { select: { timezone: true, bookingBufferMin: true } },
           items: {
             select: {
               id: true,
@@ -2023,6 +2136,7 @@ export class BookingsService {
       }
 
       const newEndsAt = new Date(newStartsAt.getTime() + existing.totalDurationMin * 60_000);
+      const bufferMs = (existing.branch.bookingBufferMin ?? 0) * 60_000;
 
       const [overlappingTimeOff, overlappingBooking] = await Promise.all([
         tx.staffTimeOff.findFirst({
@@ -2038,8 +2152,8 @@ export class BookingsService {
             id: { not: existing.id },
             staffId: targetStaffId,
             status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
-            startsAt: { lt: newEndsAt },
-            endsAt: { gt: newStartsAt },
+            startsAt: { lt: new Date(newEndsAt.getTime() + bufferMs) },
+            endsAt: { gt: new Date(newStartsAt.getTime() - bufferMs) },
           },
           select: { id: true },
         }),
@@ -2110,24 +2224,29 @@ export class BookingsService {
         }
       }
 
-      return tx.booking.findUniqueOrThrow({
+      const refreshed = await tx.booking.findUniqueOrThrow({
         where: { id: existing.id },
         include: BOOKING_DETAIL_INCLUDE,
       });
+      return {
+        updated: refreshed,
+        previousStartsAt: existing.startsAt,
+        previousStaffId: existing.staffId,
+      };
     });
 
+    const rescheduledSalonName = formatBranchDisplayName(
+      updated.branch.brand.name,
+      updated.branch.name,
+    );
     if (updated.customerId) {
       const local = getLocalPartsInTimezone(updated.startsAt, updated.branch.timezone);
-      const salonName = formatBranchDisplayName(
-        updated.branch.brand.name,
-        updated.branch.name,
-      );
       const reasonSuffix = dto.reason ? ` Note: ${dto.reason}` : '';
       await this.notifications.notify({
         userId: updated.customerId,
         type: NotificationType.BOOKING_RESCHEDULED,
         title: 'Appointment Rescheduled',
-        body: `Your appointment at ${salonName} has been rescheduled to ${local.dateStr} at ${local.timeHHmm} with ${updated.staff.fullName}.${reasonSuffix}`,
+        body: `Your appointment at ${rescheduledSalonName} has been rescheduled to ${local.dateStr} at ${local.timeHHmm} with ${updated.staff.fullName}.${reasonSuffix}`,
         data: {
           bookingId: updated.id,
           bookingCode: updated.bookingCode,
@@ -2138,6 +2257,16 @@ export class BookingsService {
         },
       });
     }
+
+    const freedLocal = getLocalPartsInTimezone(previousStartsAt, updated.branch.timezone);
+    await this.waitlistService.notifyMatchingWaitlist({
+      branchId: updated.branchId,
+      branchName: rescheduledSalonName,
+      freedDate: freedLocal.dateStr,
+      freedStaffId: previousStaffId,
+      freedStartTime: freedLocal.timeHHmm,
+      excludeCustomerId: updated.customerId,
+    });
 
     return mapBooking(updated, true);
   }
@@ -2160,6 +2289,7 @@ export class BookingsService {
           startsAt: true,
           endsAt: true,
           totalPrice: true,
+          branch: { select: { bookingBufferMin: true } },
           items: {
             select: {
               id: true,
@@ -2208,6 +2338,7 @@ export class BookingsService {
         });
       }
 
+      const bufferMs = (existing.branch.bookingBufferMin ?? 0) * 60_000;
       const [overlappingTimeOff, overlappingBooking] = await Promise.all([
         tx.staffTimeOff.findFirst({
           where: {
@@ -2222,8 +2353,8 @@ export class BookingsService {
             id: { not: existing.id },
             staffId: dto.staffId,
             status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
-            startsAt: { lt: existing.endsAt },
-            endsAt: { gt: existing.startsAt },
+            startsAt: { lt: new Date(existing.endsAt.getTime() + bufferMs) },
+            endsAt: { gt: new Date(existing.startsAt.getTime() - bufferMs) },
           },
           select: { id: true },
         }),
@@ -2866,6 +2997,7 @@ export class BookingsService {
       noShowTodayCount,
       pendingRequestsCount,
       unreadNotificationsCount,
+      unreadChatAgg,
     ] = await Promise.all([
       this.prisma.booking.aggregate({
         where: {
@@ -2916,6 +3048,10 @@ export class BookingsService {
           readAt: null,
         },
       }),
+      this.prisma.conversation.aggregate({
+        where: pendingScopeWhere,
+        _sum: { ownerUnreadCount: true },
+      }),
     ]);
 
     const fromBookings = completedBookingsAgg._sum.totalPrice ?? 0;
@@ -2960,6 +3096,7 @@ export class BookingsService {
         pendingRequestsCount,
       },
       unreadNotificationsCount,
+      unreadChatCount: unreadChatAgg._sum.ownerUnreadCount ?? 0,
       todaySchedulePreview: todaySchedulePreviewRows.map((row) => mapBooking(row, true)),
     };
   }
@@ -3184,6 +3321,7 @@ export class BookingsService {
     branchId: string;
     timezone: string;
     currency: string;
+    bookingBufferMin?: number;
     requestedStaffId?: string;
     requireOnlineForSpecificStaff: boolean;
     customerId: string | null;
@@ -3375,13 +3513,14 @@ export class BookingsService {
         });
       }
 
+      const bufferMs = (input.bookingBufferMin ?? 0) * 60_000;
       const [overlapping, overlappingTimeOffs] = await Promise.all([
         tx.booking.findMany({
           where: {
             staffId: { in: candidateStaffIds },
             status: { in: [BookingStatus.PENDING, BookingStatus.CONFIRMED] },
-            startsAt: { lt: input.endsAt },
-            endsAt: { gt: input.startsAt },
+            startsAt: { lt: new Date(input.endsAt.getTime() + bufferMs) },
+            endsAt: { gt: new Date(input.startsAt.getTime() - bufferMs) },
           },
           select: { staffId: true },
         }),

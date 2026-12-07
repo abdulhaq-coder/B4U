@@ -1,4 +1,5 @@
 import { ValidationPipe, VersioningType } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -6,12 +7,21 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { initSentry } from './common/monitoring/sentry.util';
 import { parseCsv } from './common/utils/csv.util';
+import { Env } from './config/env.validation';
+import { RedisIoAdapter } from './modules/chat/redis-io.adapter';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   });
+
+  const configService = app.get(ConfigService<Env, true>);
+  initSentry(
+    configService.get('SENTRY_DSN', { infer: true }),
+    configService.get('SENTRY_ENVIRONMENT', { infer: true }),
+  );
 
   // Explicit body-size caps (multipart file uploads remain handled by Multer)
   app.useBodyParser('json', { limit: '256kb' });
@@ -39,6 +49,13 @@ async function bootstrap() {
       transform: true,
     }),
   );
+
+  const redisUrl = configService.get('REDIS_URL', { infer: true });
+  if (process.env.NODE_ENV !== 'test' && redisUrl) {
+    const redisIoAdapter = new RedisIoAdapter(app);
+    await redisIoAdapter.connectToRedis(redisUrl);
+    app.useWebSocketAdapter(redisIoAdapter);
+  }
 
   app.enableShutdownHooks();
 

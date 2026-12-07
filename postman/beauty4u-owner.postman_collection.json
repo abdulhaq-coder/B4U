@@ -301,6 +301,41 @@
       "key": "bookingReviewId",
       "value": "",
       "type": "default"
+    },
+    {
+      "key": "conversationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "waitlistId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ticketId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "targetUserId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "targetCityId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "chatImageId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -1908,10 +1943,10 @@
                 }
               ]
             },
-            "description": "Updates branch name, phone (normalized to E.164), addressLine, cityId, GPS coordinates (latitude + longitude pair required together or both null), type, IANA timezone, currency, and ordered 1..10 BRANCH_IMAGE gallery (`imageIds[0]` = cover). Allowed for DRAFT, REJECTED, and APPROVED branches (409 for PENDING_APPROVAL/SUSPENDED).",
+            "description": "Updates branch details, photo gallery, auto-confirm toggle, and per-branch custom booking policies (`cancellationCutoffHours`, `rescheduleCutoffHours`, `maxCustomerReschedules`, `maxAdvanceBookingDays`, `bookingBufferMin`).",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"DHA Phase 6 Flagship\",\n  \"phone\": \"0300 9876543\",\n  \"addressLine\": \"Plot 14-C, Bukhari Commercial, DHA Phase 6\",\n  \"cityId\": \"{{cityId}}\",\n  \"latitude\": 24.8012,\n  \"longitude\": 67.0589,\n  \"type\": \"UNISEX\",\n  \"timezone\": \"Asia/Karachi\",\n  \"currency\": \"PKR\",\n  \"imageIds\": [\n    \"{{branchMediaId}}\"\n  ],\n  \"autoConfirmBookings\": false\n}"
+              "raw": "{\n  \"name\": \"DHA Phase 6 Flagship\",\n  \"phone\": \"0300 9876543\",\n  \"addressLine\": \"Plot 14-C, Bukhari Commercial, DHA Phase 6\",\n  \"cityId\": \"{{cityId}}\",\n  \"latitude\": 24.8012,\n  \"longitude\": 67.0589,\n  \"type\": \"UNISEX\",\n  \"timezone\": \"Asia/Karachi\",\n  \"currency\": \"PKR\",\n  \"imageIds\": [\n    \"{{branchMediaId}}\"\n  ],\n  \"autoConfirmBookings\": false,\n  \"cancellationCutoffHours\": 12,\n  \"rescheduleCutoffHours\": 6,\n  \"maxCustomerReschedules\": 2,\n  \"maxAdvanceBookingDays\": 60,\n  \"bookingBufferMin\": 15\n}"
             }
           },
           "response": []
@@ -3233,6 +3268,12 @@
                   "key": "featuredOnly",
                   "value": "true",
                   "description": "Return only Admin-featured salons",
+                  "disabled": true
+                },
+                {
+                  "key": "gender",
+                  "value": "women",
+                  "description": "Audience filter alias (women, parlour, men, salon, both, unisex, ladies, gents — case-insensitive)",
                   "disabled": true
                 }
               ]
@@ -6687,7 +6728,607 @@
       ]
     },
     {
-      "name": "11. Public & System",
+      "name": "11. Real-Time Chat & Waitlist (Owner)",
+      "description": "1-on-1 salon inbox for Salon Owners (REST + Socket.IO `/chat` namespace) plus Digital Waitlist monitoring across branches.",
+      "item": [
+        {
+          "name": "Owner — Start or Resume Conversation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200 or 201\", function () {",
+                  "  pm.expect([200, 201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns conversation and captures conversationId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"branch\");",
+                  "  pm.expect(json).to.have.property(\"peer\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"conversationId\", json.id); if (pm.environment.name) pm.environment.set(\"conversationId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/chat/conversations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat",
+                "conversations"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Idempotently starts or resumes a 1-on-1 chat conversation with a customer for one of your branches (`customerId` is required for Owners).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchId\": \"{{branchId}}\",\n  \"customerId\": \"{{customerId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Chat Conversations (Inbox)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated inbox with unread counters\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"items\");",
+                  "  pm.expect(json).to.have.property(\"totalUnreadMessages\");",
+                  "  pm.expect(json).to.have.property(\"unreadConversationsCount\");",
+                  "  if (json.items && json.items.length > 0) {",
+                  "  if (json.items[0].id) { pm.collectionVariables.set(\"conversationId\", json.items[0].id); if (pm.environment.name) pm.environment.set(\"conversationId\", json.items[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/chat/conversations?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat",
+                "conversations"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "description": "Optional filter by branch ID",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Page number"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Items per page"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists inbox conversations ordered by latest message with `totalUnreadMessages` and `unreadConversationsCount`."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Messages in Conversation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated chat messages\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"items\");",
+                  "  pm.expect(json).to.have.property(\"meta\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/chat/conversations/{{conversationId}}/messages?page=1&limit=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat",
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Page number"
+                },
+                {
+                  "key": "limit",
+                  "value": "30",
+                  "description": "Messages per page (newest first)"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns paginated messages ordered newest-first. Strict participant isolation (non-participants get 404)."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Send Chat Message (Text / CHAT_IMAGE)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Message sent successfully\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"senderRole\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/chat/conversations/{{conversationId}}/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat",
+                "conversations",
+                "{{conversationId}}",
+                "messages"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Sends a text message and/or a confirmed `CHAT_IMAGE` media attachment (upload via `POST /media/images` with `purpose=CHAT_IMAGE`). Emits real-time `chat:message` over Socket.IO and creates a `CHAT_MESSAGE` notification.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Yes! We have a 3:00 PM slot open with our senior stylist.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Mark Conversation Read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Marks peer messages read\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"conversationId\");",
+                  "  pm.expect(json).to.have.property(\"markedCount\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/chat/conversations/{{conversationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "chat",
+                "conversations",
+                "{{conversationId}}",
+                "read"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Marks all unread peer messages as read, resets your unread counter to `0`, and emits `chat:read` over Socket.IO."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List Branch Digital Waitlist",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated owner waitlist entries\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"data\");",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owner/waitlist?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "owner",
+                "waitlist"
+              ],
+              "query": [
+                {
+                  "key": "branchId",
+                  "value": "{{branchId}}",
+                  "description": "Optional filter by owned branch ID",
+                  "disabled": true
+                },
+                {
+                  "key": "date",
+                  "value": "{{bookingDate}}",
+                  "description": "Optional YYYY-MM-DD date filter",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "WAITING",
+                  "description": "Filter by WAITING, NOTIFIED, BOOKED, CANCELLED, EXPIRED",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Page number"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Items per page"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists customer waitlist entries across your brand branches with customer details and preferences."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "12. Support & Help Center (Owner)",
+      "description": "Submit and track support tickets directly with the Beauty4U Platform Support team.",
+      "item": [
+        {
+          "name": "Owner — Submit Support Ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 201\", function () {",
+                  "  pm.expect([201]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Support ticket created and captures ticketId\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"ticketCode\");",
+                  "  pm.expect(json.status).to.eql(\"OPEN\");",
+                  "  if (json.id) { pm.collectionVariables.set(\"ticketId\", json.id); if (pm.environment.name) pm.environment.set(\"ticketId\", json.id); }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/support/tickets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "support",
+                "tickets"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Creates a new support ticket (`OPEN`) with an auto-generated `SUP-XXXXXX` code. Optional `bookingId` ownership is strictly validated.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"ACCOUNT_HELP\",\n  \"priority\": \"MEDIUM\",\n  \"subject\": \"Request to increase salon branch limit\",\n  \"message\": \"We are opening a new branch next month and would like to raise our branch limit.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — List My Support Tickets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns paginated own support tickets\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"data\");",
+                  "  pm.expect(json).to.have.property(\"total\");",
+                  "  if (json.data && json.data.length > 0) {",
+                  "  if (json.data[0].id) { pm.collectionVariables.set(\"ticketId\", json.data[0].id); if (pm.environment.name) pm.environment.set(\"ticketId\", json.data[0].id); }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/support/tickets?page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "support",
+                "tickets"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "OPEN",
+                  "description": "Filter by OPEN, IN_PROGRESS, RESOLVED, CLOSED",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Page number"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Items per page"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lists support tickets submitted by the authenticated user."
+          },
+          "response": []
+        },
+        {
+          "name": "Owner — Get Support Ticket Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Response time is under 2000ms\", function () {",
+                  "  pm.expect(pm.response.responseTime).to.be.below(2000);",
+                  "});",
+                  "pm.test(\"Status code is 200\", function () {",
+                  "  pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test(\"Returns support ticket details\", function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property(\"id\");",
+                  "  pm.expect(json).to.have.property(\"ticketCode\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/support/tickets/{{ticketId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "support",
+                "tickets",
+                "{{ticketId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns details and admin response for a single owned support ticket (IDOR protected)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "13. Public & System",
       "description": "Reference public & system endpoints (Health, Cities, Categories, Legal documents).",
       "item": [
         {

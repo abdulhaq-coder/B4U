@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { BookingStatus, BranchStatus, Prisma, Role } from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
+import { formatSalonAudience } from '../../common/utils/salon-audience.util';
 import { getLocalPartsInTimezone } from '../../common/utils/time.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
@@ -46,6 +47,7 @@ export class ClientHomeService {
     const hasGeo = hasLat && hasLng;
     const radiusKm = query.radiusKm ?? 25;
     const limit = query.limit ?? 6;
+    const salonType = query.type ?? query.gender;
     const now = new Date();
 
     let effectiveCityId = query.cityId;
@@ -64,6 +66,7 @@ export class ClientHomeService {
         status: BranchStatus.APPROVED,
         isFeatured: true,
         ...(query.cityId ? { cityId: query.cityId } : {}),
+        ...(salonType ? { type: salonType } : {}),
       },
       orderBy: [{ ratingAvg: 'desc' }, { reviewsCount: 'desc' }, { createdAt: 'desc' }],
       take: limit,
@@ -137,6 +140,7 @@ export class ClientHomeService {
             where: {
               status: BranchStatus.APPROVED,
               ...(query.cityId ? { cityId: query.cityId } : {}),
+              ...(salonType ? { type: salonType } : {}),
               latitude: { gte: bbox!.minLat, lte: bbox!.maxLat },
               longitude: { gte: bbox!.minLng, lte: bbox!.maxLng },
             },
@@ -169,6 +173,7 @@ export class ClientHomeService {
             where: {
               status: BranchStatus.APPROVED,
               ...(effectiveCityId ? { cityId: effectiveCityId } : {}),
+              ...(salonType ? { type: salonType } : {}),
             },
             orderBy: [{ ratingAvg: 'desc' }, { reviewsCount: 'desc' }, { createdAt: 'desc' }],
             take: limit,
@@ -180,6 +185,7 @@ export class ClientHomeService {
       where: {
         status: BranchStatus.APPROVED,
         ...(effectiveCityId ? { cityId: effectiveCityId } : {}),
+        ...(salonType ? { type: salonType } : {}),
       },
       orderBy: [{ ratingAvg: 'desc' }, { reviewsCount: 'desc' }, { createdAt: 'desc' }],
       take: limit,
@@ -201,6 +207,16 @@ export class ClientHomeService {
         })
       : Promise.resolve(0);
 
+    const unreadChatCountPromise =
+      viewer?.role === Role.CUSTOMER
+        ? this.prisma.conversation
+            .aggregate({
+              where: { customerId: viewer.id },
+              _sum: { customerUnreadCount: true },
+            })
+            .then((agg) => agg._sum.customerUnreadCount ?? 0)
+        : Promise.resolve(0);
+
     const [
       featuredRows,
       upcomingBookingRows,
@@ -208,6 +224,7 @@ export class ClientHomeService {
       popularRows,
       unreadNotificationsCount,
       savedSalonsCount,
+      unreadChatCount,
     ] = await Promise.all([
       featuredPromise,
       upcomingBookingsPromise,
@@ -215,6 +232,7 @@ export class ClientHomeService {
       popularPromise,
       unreadNotificationsPromise,
       savedSalonsCountPromise,
+      unreadChatCountPromise,
     ]);
 
     const allBranchIds = [
@@ -244,7 +262,7 @@ export class ClientHomeService {
       brandName: branch.brand.name,
       branchName: branch.name,
       displayName: formatBranchDisplayName(branch.brand.name, branch.name),
-      type: branch.type,
+      ...formatSalonAudience(branch.type),
       address: branch.addressLine,
       addressLine: branch.addressLine,
       city: branch.city.name,
@@ -335,6 +353,7 @@ export class ClientHomeService {
       nearbySalons,
       popularSalons,
       unreadNotificationsCount,
+      unreadChatCount,
       savedSalonsCount,
     };
   }

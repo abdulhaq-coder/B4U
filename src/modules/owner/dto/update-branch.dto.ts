@@ -8,6 +8,7 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -147,4 +148,64 @@ export class UpdateBranchDto {
   @IsOptional()
   @IsBoolean()
   autoConfirmBookings?: boolean;
+
+  @ApiPropertyOptional({
+    example: 2,
+    description: 'Minimum hours before appointment start that a customer may cancel (0 = no cutoff, up to 168 hours)',
+    minimum: 0,
+    maximum: 168,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(168)
+  cancellationCutoffHours?: number;
+
+  @ApiPropertyOptional({
+    example: 2,
+    description: 'Minimum hours before appointment start that a customer may reschedule (0 to 168 hours)',
+    minimum: 0,
+    maximum: 168,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(168)
+  rescheduleCutoffHours?: number;
+
+  @ApiPropertyOptional({
+    example: 3,
+    description: 'Maximum number of times a customer may reschedule a booking (0 to 10)',
+    minimum: 0,
+    maximum: 10,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  maxCustomerReschedules?: number;
+
+  @ApiPropertyOptional({
+    example: 90,
+    description: 'Maximum days in advance customers may book appointments (1 to 365)',
+    minimum: 1,
+    maximum: 365,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  maxAdvanceBookingDays?: number;
+
+  @ApiPropertyOptional({
+    example: 10,
+    description: 'Turnover/cleanup buffer minutes added between consecutive bookings (0 to 120)',
+    minimum: 0,
+    maximum: 120,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(120)
+  bookingBufferMin?: number;
 }

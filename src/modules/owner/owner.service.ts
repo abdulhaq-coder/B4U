@@ -12,6 +12,7 @@ import {
 } from '@prisma/client';
 import { mediaUrl } from '../../common/utils/media-url.util';
 import { toE164 } from '../../common/utils/phone.util';
+import { formatSalonAudience } from '../../common/utils/salon-audience.util';
 import {
   formatMinutesToTime,
   isValidIanaTimezone,
@@ -96,7 +97,7 @@ export class OwnerService {
             phone: firstBranch.phone,
             addressLine: firstBranch.addressLine,
             cityId: firstBranch.cityId,
-            type: firstBranch.type,
+            ...formatSalonAudience(firstBranch.type),
             timezone: firstBranch.timezone,
             status: firstBranch.status,
             rejectionReason: firstBranch.rejectionReason,
@@ -399,17 +400,11 @@ export class OwnerService {
 
   /** Add an additional branch to an existing brand */
   async createBranch(ownerId: string, dto: CreateBranchDto) {
-    const brand = await this.prisma.brand.findUnique({
+    const existingBrand = await this.prisma.brand.findUnique({
       where: { ownerId },
-      include: { _count: { select: { branches: true } } },
+      select: { id: true },
     });
-    if (!brand) throw new NotFoundException('Brand not found. Complete onboarding first.');
-
-    if (brand._count.branches >= brand.branchLimit) {
-      throw new ConflictException(
-        `Branch limit of ${brand.branchLimit} reached. Contact support to increase your branch limit.`,
-      );
-    }
+    if (!existingBrand) throw new NotFoundException('Brand not found. Complete onboarding first.');
 
     const city = await this.locations.findCity(dto.cityId);
     if (!city) {
@@ -433,6 +428,26 @@ export class OwnerService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      const lockedBrands = await tx.$queryRaw<Array<{ id: string; branchLimit: number }>>`
+        SELECT "id", "branchLimit"
+        FROM "brands"
+        WHERE "id" = ${existingBrand.id}
+        FOR UPDATE
+      `;
+      const brand = lockedBrands[0];
+      if (!brand) {
+        throw new NotFoundException('Brand not found. Complete onboarding first.');
+      }
+
+      const currentBranchCount = await tx.branch.count({
+        where: { brandId: brand.id },
+      });
+      if (currentBranchCount >= brand.branchLimit) {
+        throw new ConflictException(
+          `Branch limit of ${brand.branchLimit} reached. Contact support to increase your branch limit.`,
+        );
+      }
+
       const branch = await tx.branch.create({
         data: {
           brandId: brand.id,
@@ -501,11 +516,16 @@ export class OwnerService {
       addressLine: b.addressLine,
       city: b.city.name,
       province: b.city.province,
-      type: b.type,
+      ...formatSalonAudience(b.type),
       timezone: b.timezone,
       status: b.status,
       isFeatured: b.isFeatured,
       autoConfirmBookings: b.autoConfirmBookings,
+      cancellationCutoffHours: b.cancellationCutoffHours,
+      rescheduleCutoffHours: b.rescheduleCutoffHours,
+      maxCustomerReschedules: b.maxCustomerReschedules,
+      maxAdvanceBookingDays: b.maxAdvanceBookingDays,
+      bookingBufferMin: b.bookingBufferMin,
       rejectionReason: b.rejectionReason,
       coverImageUrl: b.images[0]?.media ? mediaUrl(b.images[0].media.key) : null,
       hours: this.formatBranchHours(b.hours),
@@ -546,11 +566,16 @@ export class OwnerService {
       phone: full.phone,
       addressLine: full.addressLine,
       city: full.city.name,
-      type: full.type,
+      ...formatSalonAudience(full.type),
       timezone: full.timezone,
       status: full.status,
       isFeatured: full.isFeatured,
       autoConfirmBookings: full.autoConfirmBookings,
+      cancellationCutoffHours: full.cancellationCutoffHours,
+      rescheduleCutoffHours: full.rescheduleCutoffHours,
+      maxCustomerReschedules: full.maxCustomerReschedules,
+      maxAdvanceBookingDays: full.maxAdvanceBookingDays,
+      bookingBufferMin: full.bookingBufferMin,
       rejectionReason: full.rejectionReason,
       images: full.images.map((img) => ({
         id: img.media.id,
@@ -643,12 +668,17 @@ export class OwnerService {
         province: b.city.province,
         latitude: b.latitude,
         longitude: b.longitude,
-        type: b.type,
+        ...formatSalonAudience(b.type),
         timezone: b.timezone,
         currency: b.currency.trim(),
         status: b.status,
         isFeatured: b.isFeatured,
         autoConfirmBookings: b.autoConfirmBookings,
+        cancellationCutoffHours: b.cancellationCutoffHours,
+        rescheduleCutoffHours: b.rescheduleCutoffHours,
+        maxCustomerReschedules: b.maxCustomerReschedules,
+        maxAdvanceBookingDays: b.maxAdvanceBookingDays,
+        bookingBufferMin: b.bookingBufferMin,
         rejectionReason: b.rejectionReason,
         ratingAvg: b.ratingAvg,
         reviewsCount: b.reviewsCount,
@@ -864,6 +894,21 @@ export class OwnerService {
           ...(dto.autoConfirmBookings !== undefined
             ? { autoConfirmBookings: dto.autoConfirmBookings }
             : {}),
+          ...(dto.cancellationCutoffHours !== undefined
+            ? { cancellationCutoffHours: dto.cancellationCutoffHours }
+            : {}),
+          ...(dto.rescheduleCutoffHours !== undefined
+            ? { rescheduleCutoffHours: dto.rescheduleCutoffHours }
+            : {}),
+          ...(dto.maxCustomerReschedules !== undefined
+            ? { maxCustomerReschedules: dto.maxCustomerReschedules }
+            : {}),
+          ...(dto.maxAdvanceBookingDays !== undefined
+            ? { maxAdvanceBookingDays: dto.maxAdvanceBookingDays }
+            : {}),
+          ...(dto.bookingBufferMin !== undefined
+            ? { bookingBufferMin: dto.bookingBufferMin }
+            : {}),
         },
         include: {
           brand: { select: { id: true, name: true } },
@@ -890,11 +935,16 @@ export class OwnerService {
       province: updated.city.province,
       latitude: updated.latitude,
       longitude: updated.longitude,
-      type: updated.type,
+      ...formatSalonAudience(updated.type),
       timezone: updated.timezone,
       currency: updated.currency.trim(),
       isFeatured: updated.isFeatured,
       autoConfirmBookings: updated.autoConfirmBookings,
+      cancellationCutoffHours: updated.cancellationCutoffHours,
+      rescheduleCutoffHours: updated.rescheduleCutoffHours,
+      maxCustomerReschedules: updated.maxCustomerReschedules,
+      maxAdvanceBookingDays: updated.maxAdvanceBookingDays,
+      bookingBufferMin: updated.bookingBufferMin,
       status: updated.status,
       images: updated.images.map((img) => ({
         id: img.media.id,

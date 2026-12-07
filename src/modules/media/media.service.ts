@@ -1,5 +1,6 @@
 import {
   DeleteObjectsCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -52,6 +53,7 @@ const PROFILES: Record<ImageMediaPurpose, { size: number; fit: 'cover' | 'inside
   POST_IMAGE: { size: 1600, fit: 'inside' },
   VIDEO_THUMBNAIL: { size: 1200, fit: 'inside' },
   STAFF_AVATAR: { size: 512, fit: 'cover' },
+  CHAT_IMAGE: { size: 1200, fit: 'inside' },
 };
 
 const OWNER_PURPOSES: MediaPurpose[] = [
@@ -264,6 +266,34 @@ export class MediaService {
       });
     }
 
+    if (asset.purpose === MediaPurpose.POST_VIDEO) {
+      let headerBytes: Buffer;
+      try {
+        const obj = await this.s3.send(
+          new GetObjectCommand({
+            Bucket: this.bucket,
+            Key: asset.key,
+            Range: 'bytes=0-31',
+          }),
+        );
+        headerBytes = await this.readS3BodyBytes(obj.Body);
+      } catch {
+        await this.deleteKeys([asset.key]);
+        throw new BadRequestException({
+          code: 'INVALID_MEDIA_CONTENT',
+          message: 'Uploaded file content does not match the declared video format',
+        });
+      }
+
+      if (!this.hasValidVideoMagicBytes(headerBytes, normalizedContentType as VideoContentType)) {
+        await this.deleteKeys([asset.key]);
+        throw new BadRequestException({
+          code: 'INVALID_MEDIA_CONTENT',
+          message: 'Uploaded file content does not match the declared video format',
+        });
+      }
+    }
+
     const updated = await this.prisma.mediaAsset.update({
       where: { id: asset.id },
       data: {
@@ -368,6 +398,62 @@ export class MediaService {
         this.logger.warn(`Best-effort S3 cleanup failed for ${batch.length} object(s): ${msg}`);
       }
     }
+  }
+
+  private async readS3BodyBytes(body: unknown): Promise<Buffer> {
+    if (!body) return Buffer.alloc(0);
+    if (Buffer.isBuffer(body)) return body;
+    if (body instanceof Uint8Array) return Buffer.from(body);
+
+    const streamable = body as {
+      transformToByteArray?: () => Promise<Uint8Array>;
+      [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array | Buffer | string>;
+    };
+
+    if (typeof streamable.transformToByteArray === 'function') {
+      const bytes = await streamable.transformToByteArray();
+      return Buffer.from(bytes);
+    }
+
+    if (typeof streamable[Symbol.asyncIterator] === 'function') {
+      const chunks: Buffer[] = [];
+      let total = 0;
+      for await (const chunk of streamable as AsyncIterable<Uint8Array | Buffer | string>) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        chunks.push(buf);
+        total += buf.length;
+        if (total >= 32) break;
+      }
+      return Buffer.concat(chunks);
+    }
+
+    return Buffer.alloc(0);
+  }
+
+  private hasValidVideoMagicBytes(bytes: Buffer, contentType: VideoContentType): boolean {
+    if (contentType === 'video/webm') {
+      return (
+        bytes.length >= 4 &&
+        bytes[0] === 0x1a &&
+        bytes[1] === 0x45 &&
+        bytes[2] === 0xdf &&
+        bytes[3] === 0xa3
+      );
+    }
+
+    if (bytes.length < 8) {
+      return false;
+    }
+
+    const boxType = bytes.subarray(4, 8).toString('ascii');
+    if (contentType === 'video/mp4') {
+      return boxType === 'ftyp';
+    }
+    if (contentType === 'video/quicktime') {
+      return ['ftyp', 'moov', 'mdat', 'wide', 'free'].includes(boxType);
+    }
+
+    return false;
   }
 
   /** Image ko asli check karke WebP me convert karta hai (EXIF/GPS wagera hat jata hai). */

@@ -19,6 +19,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AuthUser } from '../auth/interfaces/jwt-payload.interface';
 import { CreateReviewDto } from './dto/create-review.dto';
+import { AvailableNowSalonsQueryDto } from './dto/available-now-salons-query.dto';
 import { ExploreSalonsQueryDto } from './dto/explore-salons-query.dto';
 import { ListBranchCatalogQueryDto } from './dto/list-branch-catalog-query.dto';
 import { ListBranchDealsQueryDto } from './dto/list-branch-deals-query.dto';
@@ -63,6 +64,21 @@ export class SalonsController {
   @ApiResponse({ status: 403, description: 'Customer role required' })
   listSaved(@CurrentUser() user: AuthUser, @Query() query: ListSavedSalonsQueryDto) {
     return this.salons.listSavedSalons(user.id, query);
+  }
+
+  @OptionalAuth()
+  @AllowIncompleteProfile()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get('available-now')
+  @ApiOperation({
+    summary: 'INSTANT Book Now — list approved salons with a real free slot starting soon',
+    description:
+      'Returns approved salon branches that have at least one online stylist free for a 30-min-aligned slot within `withinMinutes` (default 120m) fitting `durationMin` (default 30m), respecting operating hours, holidays, time-offs, active bookings, and per-branch booking buffers.',
+  })
+  @ApiResponse({ status: 200, description: 'Paginated available-now salon cards with nextAvailableSlot' })
+  @ApiResponse({ status: 400, description: 'Invalid coordinates or query parameters' })
+  availableNow(@Query() query: AvailableNowSalonsQueryDto, @CurrentUser() viewer?: AuthUser) {
+    return this.salons.listAvailableNowSalons(query, viewer);
   }
 
   @OptionalAuth()

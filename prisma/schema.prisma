@@ -48,6 +48,7 @@ enum MediaPurpose {
   POST_VIDEO
   VIDEO_THUMBNAIL
   STAFF_AVATAR
+  CHAT_IMAGE
 }
 
 enum PostStatus {
@@ -155,6 +156,11 @@ enum NotificationType {
   REVIEW_RECEIVED
   REVIEW_REPLIED
   PAYMENT_RECEIVED
+  CHAT_MESSAGE
+  WAITLIST_SLOT_OPENED
+  SUPPORT_TICKET_UPDATED
+  BRANCH_SUSPENDED
+  BRANCH_REACTIVATED
   SYSTEM
 }
 
@@ -189,6 +195,36 @@ enum DevicePlatform {
 enum LegalDocumentType {
   PRIVACY_POLICY
   TERMS_OF_SERVICE
+}
+
+enum SupportTicketCategory {
+  BOOKING_ISSUE
+  SALON_COMPLAINT
+  ACCOUNT_HELP
+  TECHNICAL
+  OTHER
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  BOOKED
+  EXPIRED
+  CANCELLED
 }
 
 model User {
@@ -240,6 +276,12 @@ model User {
   deviceTokens     DeviceToken[]
   salonClients     SalonClient[]
   savedSalons      SavedSalon[]
+  adminAuditLogs   AdminAuditLog[]       @relation("AdminAuditActor")
+  supportTickets   SupportTicket[]       @relation("SupportTicketAuthor")
+  resolvedTickets  SupportTicket[]       @relation("SupportTicketResolver")
+  conversations    Conversation[]        @relation("ConversationCustomer")
+  chatMessages     ChatMessage[]         @relation("ChatMessageSender")
+  waitlistEntries  WaitlistEntry[]       @relation("WaitlistCustomer")
 
   @@index([cityId])
   @@map("users")
@@ -327,6 +369,7 @@ model MediaAsset {
   postMedia        PostMedia?       @relation("PostMediaAsset")
   videoThumbnailOf PostMedia?       @relation("PostMediaThumbnail")
   staffAvatar      Staff?           @relation("StaffAvatar")
+  chatImage        ChatMessage?     @relation("ChatImage")
 
   @@index([ownerId, usedBy])
   @@map("media_assets")
@@ -355,8 +398,10 @@ model Brand {
   holidays      BranchHoliday[]
   staffTimeOffs StaffTimeOff[]
   clients       SalonClient[]
-  promoCodes    PromoCode[]
-  expenses      BranchExpense[]
+  promoCodes      PromoCode[]
+  expenses        BranchExpense[]
+  conversations   Conversation[]
+  waitlistEntries WaitlistEntry[]
 
   @@map("brands")
 }
@@ -377,9 +422,14 @@ model Branch {
   currency         String       @default("PKR") @db.Char(3)
   ratingAvg           Float        @default(0)
   reviewsCount        Int          @default(0)
-  isFeatured          Boolean      @default(false)
-  autoConfirmBookings Boolean      @default(false)
-  status              BranchStatus @default(DRAFT)
+  isFeatured              Boolean      @default(false)
+  autoConfirmBookings     Boolean      @default(false)
+  cancellationCutoffHours Int          @default(0)
+  rescheduleCutoffHours   Int          @default(2)
+  maxCustomerReschedules  Int          @default(3)
+  maxAdvanceBookingDays   Int          @default(90)
+  bookingBufferMin        Int          @default(0)
+  status                  BranchStatus @default(DRAFT)
   rejectionReason  String?
   step1CompletedAt DateTime?
   step2CompletedAt DateTime?
@@ -407,12 +457,16 @@ model Branch {
   promoCodes       PromoCode[]
   expenses         BranchExpense[]
   savedSalons      SavedSalon[]
+  supportTickets   SupportTicket[]
+  conversations    Conversation[]
+  waitlistEntries  WaitlistEntry[]
 
   @@index([brandId])
   @@index([cityId, status])
   @@index([status, submittedAt])
   @@index([status, cityId, ratingAvg(sort: Desc)])
   @@index([status, isFeatured, ratingAvg(sort: Desc)])
+  @@index([status, type, ratingAvg(sort: Desc)])
   @@index([status, latitude, longitude])
   @@map("branches")
 }
@@ -769,6 +823,7 @@ model Staff {
   reviews            Review[]
   timeOffs           StaffTimeOff[]
   preferredByClients SalonClient[]
+  waitlistEntries    WaitlistEntry[]
 
   @@index([brandId, deletedAt, isOnline])
   @@index([branchId, deletedAt, isOnline])
@@ -867,8 +922,9 @@ model Booking {
   createdAt           DateTime      @default(now())
   updatedAt           DateTime      @updatedAt
 
-  items  BookingItem[]
-  review Review?
+  items          BookingItem[]
+  review         Review?
+  supportTickets SupportTicket[]
 
   @@index([staffId, status, startsAt, endsAt])
   @@index([branchId, status, startsAt])
@@ -1070,4 +1126,114 @@ model LegalDocument {
   updatedAt     DateTime          @updatedAt
 
   @@map("legal_documents")
+}
+
+model AdminAuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  actor      User     @relation("AdminAuditActor", fields: [actorId], references: [id], onDelete: Cascade)
+  action     String   @db.VarChar(80)
+  targetType String   @db.VarChar(50)
+  targetId   String   @db.VarChar(64)
+  reason     String?  @db.VarChar(500)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+  @@map("admin_audit_logs")
+}
+
+model SupportTicket {
+  id            String                @id @default(uuid())
+  ticketCode    String                @unique @db.VarChar(24)
+  userId        String
+  user          User                  @relation("SupportTicketAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  category      SupportTicketCategory
+  priority      SupportTicketPriority @default(MEDIUM)
+  status        SupportTicketStatus   @default(OPEN)
+  subject       String                @db.VarChar(150)
+  message       String                @db.Text
+  branchId      String?
+  branch        Branch?               @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  bookingId     String?
+  booking       Booking?              @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  adminResponse String?               @db.Text
+  resolvedById  String?
+  resolvedBy    User?                 @relation("SupportTicketResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt    DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, priority, createdAt(sort: Desc)])
+  @@map("support_tickets")
+}
+
+model Conversation {
+  id                  String        @id @default(uuid())
+  brandId             String
+  brand               Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  branchId            String
+  branch              Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customerId          String
+  customer            User          @relation("ConversationCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  lastMessagePreview  String?       @db.VarChar(200)
+  lastMessageAt       DateTime?
+  customerUnreadCount Int           @default(0)
+  ownerUnreadCount    Int           @default(0)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  messages            ChatMessage[]
+
+  @@unique([branchId, customerId])
+  @@index([customerId, lastMessageAt(sort: Desc)])
+  @@index([brandId, lastMessageAt(sort: Desc)])
+  @@index([branchId, lastMessageAt(sort: Desc)])
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation("ChatMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  senderRole     Role
+  text           String?      @db.VarChar(2000)
+  imageId        String?      @unique
+  image          MediaAsset?  @relation("ChatImage", fields: [imageId], references: [id], onDelete: SetNull)
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt(sort: Desc)])
+  @@index([conversationId, senderId, readAt])
+  @@map("chat_messages")
+}
+
+model WaitlistEntry {
+  id                   String         @id @default(uuid())
+  brandId              String
+  brand                Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  branchId             String
+  branch               Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customerId           String
+  customer             User           @relation("WaitlistCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  staffId              String?
+  staff                Staff?         @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  date                 String         @db.VarChar(10)
+  preferredStartMinute Int?
+  preferredEndMinute   Int?
+  serviceIds           String[]       @default([])
+  dealId               String?
+  note                 String?        @db.VarChar(300)
+  status               WaitlistStatus @default(WAITING)
+  notifiedAt           DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  @@index([branchId, date, status, createdAt(sort: Asc)])
+  @@index([customerId, status, date])
+  @@map("waitlist_entries")
 }
