@@ -12,12 +12,16 @@ const MAX_ATTEMPTS = 5;
 @Injectable()
 export class OtpService {
   private readonly secret: string;
+  private readonly nodeEnv: Env['NODE_ENV'];
+  private readonly fixedOtp: string | undefined;
 
   constructor(
     private readonly prisma: PrismaService,
     config: ConfigService<Env, true>,
   ) {
     this.secret = config.get('OTP_SECRET', { infer: true });
+    this.nodeEnv = config.get('NODE_ENV', { infer: true });
+    this.fixedOtp = config.get('DEV_FIXED_OTP', { infer: true });
   }
 
   async hasActive(email: string, purpose: OtpPurpose): Promise<boolean> {
@@ -36,7 +40,10 @@ export class OtpService {
       throw new HttpException('Please wait before requesting another code', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const code =
+      this.nodeEnv === 'development' && this.fixedOtp
+        ? this.fixedOtp
+        : randomInt(0, 1_000_000).toString().padStart(6, '0');
 
     await this.prisma.$transaction([
       this.prisma.otpCode.updateMany({

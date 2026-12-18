@@ -12,6 +12,12 @@ const envSchema = z.object({
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().default(900),
   JWT_REFRESH_TTL_DAYS: z.coerce.number().default(7),
   OTP_SECRET: z.string().min(32),
+  DEV_FIXED_OTP: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v ? v : undefined))
+    .refine((v) => !v || /^\d{6}$/.test(v), { message: 'DEV_FIXED_OTP must be a 6-digit string' }),
 
   SMTP_HOST: z.string(),
   SMTP_PORT: z.coerce.number(),
