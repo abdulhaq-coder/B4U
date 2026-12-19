@@ -91,6 +91,9 @@ export class PasswordFlowService {
       throw new ConflictException({ code: 'PASSWORD_ALREADY_SET', message: 'Password is already set' });
     }
 
+    // Evict cached session(s) so previously issued accessTokens immediately see updated onboarded state
+    await this.tokens.evictUserSessionCaches(authUser.id);
+
     const accessToken = await this.tokens.issueAccessToken(user, authUser.sessionId);
     return { user: toPublicUser(user), accessToken, nextStep: nextStepFor(user) };
   }

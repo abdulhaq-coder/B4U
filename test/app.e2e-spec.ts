@@ -216,6 +216,101 @@ describe('Salon & Parlour API End-to-End Suite', () => {
 
       expect(res.body.code).toBe('WRONG_APP');
     });
+
+    it('Regression: old accessToken (pc: false) works immediately after PATCH /auth/profile/complete even when Redis sess:<sid> cached onboarded=false', async () => {
+      const regEmail = `customer_old_token_${suiteRunId}@example.com`;
+      const regIp = '10.0.2.50';
+
+      // 1. Register a new CUSTOMER
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .set('X-Forwarded-For', regIp)
+        .send({
+          fullName: 'Old Token Customer',
+          email: regEmail,
+          role: 'CUSTOMER',
+          password: 'Password123',
+          confirmPassword: 'Password123',
+          acceptTerms: true,
+        })
+        .expect(201);
+
+      // Verify Email OTP and capture oldAccessToken (pc: false)
+      const otpSecret =
+        process.env.OTP_SECRET || 'salon_super_secure_otp_secret_key_2026_hash_minimum_32';
+      const knownCode = '456789';
+      const codeHash = createHmac('sha256', otpSecret)
+        .update(`EMAIL_VERIFICATION:${regEmail}:${knownCode}`)
+        .digest('hex');
+
+      await prisma.otpCode.updateMany({
+        where: { email: regEmail, purpose: 'EMAIL_VERIFICATION', consumedAt: null },
+        data: { codeHash },
+      });
+
+      const verifyRes = await request(app.getHttpServer())
+        .post('/api/v1/auth/otp/verify')
+        .set('X-Forwarded-For', regIp)
+        .send({ email: regEmail, code: knownCode })
+        .expect(200);
+
+      const oldAccessToken: string = verifyRes.body.accessToken;
+      expect(oldAccessToken).toBeDefined();
+      const decodedPayload = JSON.parse(
+        Buffer.from(oldAccessToken.split('.')[1], 'base64url').toString('utf8'),
+      );
+      expect(decodedPayload.pc).toBe(false);
+
+      // 2. Call GET /api/v1/users/profile with oldAccessToken -> 403 ONBOARDING_INCOMPLETE
+      //    (populates Redis sess:<sid> cache with onboarded: false)
+      const blockedRes = await request(app.getHttpServer())
+        .get('/api/v1/users/profile')
+        .set('X-Forwarded-For', regIp)
+        .set('Authorization', `Bearer ${oldAccessToken}`)
+        .expect(403);
+
+      expect(blockedRes.body.code).toBe('ONBOARDING_INCOMPLETE');
+
+      // 3. Complete profile using oldAccessToken -> 200 (evicts stale Redis sess:<sid>)
+      const cities = await prisma.city.findMany({ where: { isActive: true }, take: 1 });
+      const activeCityId = cities[0].id;
+
+      const completeRes = await request(app.getHttpServer())
+        .patch('/api/v1/auth/profile/complete')
+        .set('X-Forwarded-For', regIp)
+        .set('Authorization', `Bearer ${oldAccessToken}`)
+        .send({
+          dateOfBirth: '1997-08-15',
+          cityId: activeCityId,
+          countryCode: 'PK',
+          phone: '0300 2233445',
+          gender: 'FEMALE',
+        })
+        .expect(200);
+
+      expect(completeRes.body.user.profileCompleted).toBe(true);
+      expect(completeRes.body.nextStep).toBe('HOME');
+
+      // 4. IMMEDIATELY call GET & PATCH /api/v1/users/profile with the EXACT SAME oldAccessToken
+      const getProfileRes = await request(app.getHttpServer())
+        .get('/api/v1/users/profile')
+        .set('X-Forwarded-For', regIp)
+        .set('Authorization', `Bearer ${oldAccessToken}`)
+        .expect(200);
+
+      expect(getProfileRes.body.user.email).toBe(regEmail);
+      expect(getProfileRes.body.user.profileCompleted).toBe(true);
+      expect(getProfileRes.body.nextStep).toBe('HOME');
+
+      const patchProfileRes = await request(app.getHttpServer())
+        .patch('/api/v1/users/profile')
+        .set('X-Forwarded-For', regIp)
+        .set('Authorization', `Bearer ${oldAccessToken}`)
+        .send({ fullName: 'Updated With Old Token' })
+        .expect(200);
+
+      expect(patchProfileRes.body.user.fullName).toBe('Updated With Old Token');
+    });
   });
 
   // ---------- 3. Owner Onboarding & Admin Approvals ----------

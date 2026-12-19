@@ -107,7 +107,7 @@ export class TokenService {
       where: { id: sessionId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    await this.evictSessionCache([sessionId]);
+    await this.evictSessionCaches([sessionId]);
   }
 
   async revokeAll(userId: string): Promise<void> {
@@ -119,7 +119,7 @@ export class TokenService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    await this.evictSessionCache(active.map((s) => s.id));
+    await this.evictSessionCaches(active.map((s) => s.id));
   }
 
   async revokeOtherSessions(userId: string, keepSessionId: string): Promise<void> {
@@ -131,10 +131,22 @@ export class TokenService {
       where: { userId, id: { not: keepSessionId }, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    await this.evictSessionCache(others.map((s) => s.id));
+    await this.evictSessionCaches(others.map((s) => s.id));
   }
 
-  private async evictSessionCache(sessionIds: string[]): Promise<void> {
+  async evictSessionCache(sessionId: string): Promise<void> {
+    await this.evictSessionCaches([sessionId]);
+  }
+
+  async evictUserSessionCaches(userId: string): Promise<void> {
+    const active = await this.prisma.session.findMany({
+      where: { userId, revokedAt: null },
+      select: { id: true },
+    });
+    await this.evictSessionCaches(active.map((s) => s.id));
+  }
+
+  private async evictSessionCaches(sessionIds: string[]): Promise<void> {
     if (!sessionIds.length || !this.redis.isReady()) return;
     try {
       await this.redis.getClient().del(...sessionIds.map((id) => `sess:${id}`));

@@ -197,6 +197,9 @@ export class AuthService {
       cityId: city.id,
     });
 
+    // Evict cached session(s) so even previously issued accessTokens immediately see onboarded=true
+    await this.tokens.evictUserSessionCaches(user.id);
+
     // Naya access token (pc=true) taake client ko dobara login na karna pade
     const accessToken = await this.tokens.issueAccessToken(updated, authUser.sessionId);
     return { user: toPublicUser(updated), accessToken, nextStep: nextStepFor(updated) };

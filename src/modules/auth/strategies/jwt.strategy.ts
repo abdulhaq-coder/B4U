@@ -6,6 +6,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Env } from '../../../config/env.validation';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../redis/redis.service';
+import { isOnboarded } from '../../users/user.mapper';
 import { AuthUser, JwtPayload } from '../interfaces/jwt-payload.interface';
 
 interface CachedSession {
@@ -13,6 +14,7 @@ interface CachedSession {
   role: Role;
   status: UserStatus;
   expiresAt: string;
+  onboarded: boolean;
 }
 
 const SESSION_CACHE_TTL_SECONDS = 30;
@@ -62,7 +64,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         id: payload.sub,
         role: payload.role,
         sessionId: payload.sid,
-        onboarded: payload.pc === true,
+        onboarded: payload.pc === true || cached.onboarded === true,
       };
     }
 
@@ -72,7 +74,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         userId: true,
         revokedAt: true,
         expiresAt: true,
-        user: { select: { status: true, role: true } },
+        user: { select: { status: true, role: true, profileCompletedAt: true, passwordHash: true } },
       },
     });
 
@@ -87,6 +89,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('Session expired or revoked');
     }
 
+    const dbOnboarded = isOnboarded(session.user);
+
     if (session.user.role !== Role.ADMIN && this.redis.isReady()) {
       const remainingSeconds = Math.floor((session.expiresAt.getTime() - Date.now()) / 1000);
       const ttl = Math.min(SESSION_CACHE_TTL_SECONDS, Math.max(1, remainingSeconds));
@@ -95,6 +99,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         role: session.user.role,
         status: session.user.status,
         expiresAt: session.expiresAt.toISOString(),
+        onboarded: dbOnboarded,
       };
       try {
         await this.redis.getClient().set(`sess:${payload.sid}`, JSON.stringify(cacheValue), 'EX', ttl);
@@ -107,7 +112,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       id: payload.sub,
       role: payload.role,
       sessionId: payload.sid,
-      onboarded: payload.pc === true,
+      onboarded: payload.pc === true || dbOnboarded,
     };
   }
 }
