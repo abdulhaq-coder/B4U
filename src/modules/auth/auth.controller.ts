@@ -148,7 +148,11 @@ export class AuthController {
   @Throttle(limit(20))
   @Post('social/google')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Google Sign-In with idToken' })
+  @ApiOperation({
+    summary: 'Google Sign-In with Google ID token or Firebase ID token',
+    description:
+      'Accepts either a raw Google ID token (accounts.google.com) or a Firebase Auth ID token issued with the google.com sign-in provider.',
+  })
   async google(@Body() dto: SocialLoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return this.deliver(req, res, await this.social.login(SocialProvider.GOOGLE, dto, meta(req)));
   }

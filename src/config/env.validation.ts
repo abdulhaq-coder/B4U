@@ -27,6 +27,11 @@ const envSchema = z.object({
 
   GOOGLE_CLIENT_IDS: z.string().default(''),
   APPLE_CLIENT_IDS: z.string().default(''),
+  FIREBASE_PROJECT_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v ? v : undefined)),
 
   S3_ENDPOINT: z.string().default(''),
   S3_REGION: z.string().default('us-east-1'),

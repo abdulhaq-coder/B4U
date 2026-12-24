@@ -4,7 +4,10 @@ import { Role } from '@prisma/client';
 import { CLIENT_ROLES } from '../../../common/constants/roles';
 
 export class SocialLoginDto {
-  @ApiProperty({ description: 'ID token received from Google/Apple SDK' })
+  @ApiProperty({
+    description:
+      'ID token received from Google Sign-In SDK, Firebase Auth (google.com provider), or Apple Sign-In SDK',
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(4096)
@@ -23,7 +26,10 @@ export class SocialLoginDto {
   acceptTerms?: boolean;
 
   /** Optional: client ka random nonce (provider token ke nonce se match hota hai). */
-  @ApiPropertyOptional({ description: 'Optional nonce for replay protection' })
+  @ApiPropertyOptional({
+    description:
+      'Optional nonce for replay protection (validated for raw Google/Apple ID tokens; skipped for Firebase ID tokens)',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(128)
