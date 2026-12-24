@@ -12,11 +12,17 @@ export const BOOKING_DETAIL_INCLUDE = {
       addressLine: true,
       timezone: true,
       currency: true,
+      images: {
+        orderBy: [{ sortOrder: 'asc' as const }],
+        take: 1,
+        select: { media: { select: { key: true } } },
+      },
       brand: {
         select: {
           id: true,
           name: true,
           ownerId: true,
+          logo: { select: { key: true } },
         },
       },
     },
@@ -127,6 +133,10 @@ export function mapBooking(booking: BookingWithDetails, includeOwnerFields = tru
       addressLine: booking.branch.addressLine,
       timezone: booking.branch.timezone,
       currency: booking.branch.currency,
+      logoUrl: booking.branch.brand.logo ? mediaUrl(booking.branch.brand.logo.key) : null,
+      coverImageUrl: booking.branch.images[0]?.media
+        ? mediaUrl(booking.branch.images[0].media.key)
+        : null,
     },
     staff: {
       id: booking.staff.id,

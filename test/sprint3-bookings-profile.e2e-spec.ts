@@ -1371,6 +1371,14 @@ describe('Sprint 3 & Edit Salon Profile — Exhaustive E2E QA, Concurrency, Acco
     let cancelConfirmedId = '';
 
     it('3.1 Creates single-service, multi-service, deal, combined service+deal & auto-assign bookings and excludes booked slots', async () => {
+      // Re-attach Brand A logo (cleared in 1.3) so booking payloads expose both brand logoUrl & branch coverImageUrl
+      await request(app.getHttpServer())
+        .patch('/api/v1/owner/brand')
+        .set('X-Forwarded-For', nextIp())
+        .set('Authorization', `Bearer ${ownerAToken}`)
+        .send({ logoId: brandALogo2Id })
+        .expect(200);
+
       // Single service with specific staff
       const start = performance.now();
       const singleRes = await request(app.getHttpServer())
@@ -1398,11 +1406,47 @@ describe('Sprint 3 & Edit Salon Profile — Exhaustive E2E QA, Concurrency, Acco
       expect(singleRes.body.startTime).toBe('10:00');
       expect(singleRes.body.endTime).toBe('10:45');
       expect(singleRes.body.paymentStatus).toBe(PaymentStatus.UNPAID);
+      // Verify branch.logoUrl & branch.coverImageUrl are exposed with non-null media URLs
+      expect(singleRes.body.branch).toHaveProperty('logoUrl');
+      expect(singleRes.body.branch).toHaveProperty('coverImageUrl');
+      expect(typeof singleRes.body.branch.logoUrl).toBe('string');
+      expect(singleRes.body.branch.logoUrl).toContain('brand_logo/');
+      expect(typeof singleRes.body.branch.coverImageUrl).toBe('string');
+      expect(singleRes.body.branch.coverImageUrl).toContain('branch_image/');
       // Customer response must NOT leak owner-internal commission or staff phone
       expect(singleRes.body.commissionTotal).toBeUndefined();
       expect(singleRes.body.earningTypeSnapshot).toBeUndefined();
       expect(singleRes.body.staff.phone).toBeUndefined();
       expect(singleRes.body.items[0].commissionPercent).toBeUndefined();
+
+      // Creating a PENDING booking (autoConfirmBookings: false) must notify BOTH customer and owner with BOOKING_REQUESTED
+      const [custReqNotifs, ownerReqNotifs] = await Promise.all([
+        request(app.getHttpServer())
+          .get('/api/v1/notifications?limit=20')
+          .set('X-Forwarded-For', nextIp())
+          .set('Authorization', `Bearer ${customer1Token}`)
+          .expect(200),
+        request(app.getHttpServer())
+          .get('/api/v1/notifications?limit=20')
+          .set('X-Forwarded-For', nextIp())
+          .set('Authorization', `Bearer ${ownerAToken}`)
+          .expect(200),
+      ]);
+      const custBookingReqNotif = custReqNotifs.body.data.find(
+        (n: any) =>
+          n.type === NotificationType.BOOKING_REQUESTED &&
+          n.data?.bookingId === singleBookingId,
+      );
+      expect(custBookingReqNotif).toBeDefined();
+      expect(custBookingReqNotif.title).toBe('Booking Request Sent');
+
+      const ownerBookingReqNotif = ownerReqNotifs.body.data.find(
+        (n: any) =>
+          n.type === NotificationType.BOOKING_REQUESTED &&
+          n.data?.bookingId === singleBookingId,
+      );
+      expect(ownerBookingReqNotif).toBeDefined();
+      expect(ownerBookingReqNotif.title).toBe('New Booking Request');
 
       // Verify slot 10:00 & 10:30 are now excluded for staffCommId in GET /slots
       const slotsAfter = await request(app.getHttpServer())
@@ -1760,6 +1804,16 @@ describe('Sprint 3 & Edit Salon Profile — Exhaustive E2E QA, Concurrency, Acco
         .expect(200);
       expect(listRes.body.statusCounts.pending).toBeGreaterThanOrEqual(4);
       expect(listRes.body.data.every((b: any) => b.status === BookingStatus.PENDING)).toBe(true);
+      for (const item of listRes.body.data) {
+        expect(item.branch).toHaveProperty('logoUrl');
+        expect(item.branch).toHaveProperty('coverImageUrl');
+      }
+      const listedSingle = listRes.body.data.find((b: any) => b.id === singleBookingId);
+      expect(listedSingle).toBeDefined();
+      expect(typeof listedSingle.branch.logoUrl).toBe('string');
+      expect(listedSingle.branch.logoUrl).toContain('brand_logo/');
+      expect(typeof listedSingle.branch.coverImageUrl).toBe('string');
+      expect(listedSingle.branch.coverImageUrl).toContain('branch_image/');
 
       // Get single customer booking
       const oneRes = await request(app.getHttpServer())
@@ -1768,6 +1822,12 @@ describe('Sprint 3 & Edit Salon Profile — Exhaustive E2E QA, Concurrency, Acco
         .set('Authorization', `Bearer ${customer1Token}`)
         .expect(200);
       expect(oneRes.body.id).toBe(singleBookingId);
+      expect(oneRes.body.branch).toHaveProperty('logoUrl');
+      expect(oneRes.body.branch).toHaveProperty('coverImageUrl');
+      expect(typeof oneRes.body.branch.logoUrl).toBe('string');
+      expect(oneRes.body.branch.logoUrl).toContain('brand_logo/');
+      expect(typeof oneRes.body.branch.coverImageUrl).toBe('string');
+      expect(oneRes.body.branch.coverImageUrl).toContain('branch_image/');
 
       // Customer 2 IDOR on read & cancel -> 403
       await request(app.getHttpServer())
@@ -2846,6 +2906,14 @@ describe('Sprint 3 & Edit Salon Profile — Exhaustive E2E QA, Concurrency, Acco
       latencyReport['GET /notifications'] = Math.round((performance.now() - start) * 100) / 100;
 
       const custTypes = new Set(custNotifs.body.data.map((n: any) => n.type));
+      expect(custTypes.has(NotificationType.BOOKING_REQUESTED)).toBe(true);
+      expect(
+        custNotifs.body.data.some(
+          (n: any) =>
+            n.type === NotificationType.BOOKING_REQUESTED &&
+            n.title === 'Booking Request Sent',
+        ),
+      ).toBe(true);
       expect(custTypes.has(NotificationType.BOOKING_CONFIRMED)).toBe(true);
       expect(custTypes.has(NotificationType.BOOKING_REJECTED)).toBe(true);
       expect(custTypes.has(NotificationType.BOOKING_COMPLETED)).toBe(true);
@@ -3403,6 +3471,12 @@ describe('Sprint 3 & Edit Salon Profile — Exhaustive E2E QA, Concurrency, Acco
         .expect(201);
       expect(earlyDubai.body.date).toBe(futureDubaiDate);
       expect(earlyDubai.body.startTime).toBe('01:00');
+      // Branch A2 has brand logo but no branch gallery images -> logoUrl is non-null, coverImageUrl is explicitly null
+      expect(earlyDubai.body.branch).toHaveProperty('logoUrl');
+      expect(earlyDubai.body.branch).toHaveProperty('coverImageUrl');
+      expect(typeof earlyDubai.body.branch.logoUrl).toBe('string');
+      expect(earlyDubai.body.branch.logoUrl).toContain('brand_logo/');
+      expect(earlyDubai.body.branch.coverImageUrl).toBeNull();
 
       // Customer GET /bookings?date=futureDubaiDate WITHOUT branchId MUST include the 01:00 Dubai booking!
       const custByDate = await request(app.getHttpServer())

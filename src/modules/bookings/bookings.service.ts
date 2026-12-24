@@ -821,13 +821,26 @@ export class BookingsService {
       },
     });
 
+    const salonName = formatBranchDisplayName(branch.brand.name, branch.name);
     if (isAutoConfirm) {
-      const salonName = formatBranchDisplayName(branch.brand.name, branch.name);
       await this.notifications.notify({
         userId: customer.id,
         type: NotificationType.BOOKING_CONFIRMED,
         title: 'Booking Confirmed',
         body: `Your appointment at ${salonName} on ${dto.date} at ${dto.startTime} is confirmed.`,
+        data: {
+          bookingId: createdBooking.id,
+          bookingCode: createdBooking.bookingCode,
+          branchId: branch.id,
+          staffId: createdBooking.staffId,
+        },
+      });
+    } else {
+      await this.notifications.notify({
+        userId: customer.id,
+        type: NotificationType.BOOKING_REQUESTED,
+        title: 'Booking Request Sent',
+        body: `Your booking request at ${salonName} for ${serviceSummary} on ${dto.date} at ${dto.startTime} has been sent. You will be notified once the salon confirms.`,
         data: {
           bookingId: createdBooking.id,
           bookingCode: createdBooking.bookingCode,
